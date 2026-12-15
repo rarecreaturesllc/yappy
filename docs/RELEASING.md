@@ -1,0 +1,35 @@
+# Testing and releases
+
+## Preflight
+
+Run `./check.sh` with the Samantha voice and Apple speech assets available. The synthetic fixture contains three phrases with long pauses. Tests check for missing and duplicated words, 36 sample rate and buffer combinations, right-channel speech, short and quiet clips, and interruption handling. Native tests include composition, a changed target, Unicode selections and clipboard preservation.
+
+On a Mac with yappy already installed, quit the menu bar app first. Run the following against the **installed** bundle. The source check briefly selects the approved input source and restores the keyboard. Reopen yappy afterwards.
+
+```sh
+"$HOME/Library/Input Methods/yappy.app/Contents/MacOS/yappy" --check-input --check-source
+```
+
+The optional `--test-parakeet` command takes an audio file readable by the sandbox. Use the same generated `fixture.aiff` from `check.sh`. It checks the installed model without fetching a new one. It runs two passes and a quiet version. If `yes.aiff` is present beside the fixture, it also tests a short “Yes”. Use synthetic samples and a disposable working directory. Never package test recordings or transcripts in a release.
+
+## Cross-app checks
+
+Use local, disposable drafts in TextEdit, Safari and Firefox. Start with a known clipboard value and your usual keyboard layout.
+
+1. Start with ⌥ Space. Finish one dictation with Return and another with ⌥ Space. Test keypad Enter separately. Each should insert exactly once without submitting the draft.
+2. Repeat after manually typing a space and after a line break. Replace a selected word. Confirm the expected spacing and that pasted content never appears.
+3. Change fields and switch windows within the same app. Move to a different app during final processing. A stale destination should receive nothing. Check the field before a manual retry.
+4. Try Toggle, Hold and Auto. Test short taps, long presses, repeated key-down, Escape during processing and rapid starts. Confirm the microphone stops, the original layout returns and the clipboard remains unchanged.
+5. Test a very quiet phrase, a single short word, multiple pauses, a disconnected microphone and offline recognition after initial setup. Check compact mode independently.
+6. Search a transcript, stage it for insertion and clear History. The pending copy should go away. Restart and confirm that the removed entries stay gone.
+
+## Build and publish
+
+The app’s stable bundle ID, connection name and Sparkle keychain account retain the original `yap` identifier. Changing them can break existing installations. The product and repository are **yappy**.
+
+1. Increase both version strings in `Info.plist`. Leave the existing feed in place for generation. Write short plain-text release notes.
+2. Configure a Developer ID Application identity in `DEVELOPER_ID_APPLICATION`. Supply `ASC_KEY_PATH`, `ASC_KEY_ID` and `ASC_ISSUER_ID` in the environment. Keep the existing Sparkle Ed25519 private key in Keychain under `com.rarecreaturesllc.yap`. Never commit private credentials.
+3. Run `./scripts/prepare-release.sh /path/to/notes.txt` from the repository root. It tests, signs nested code first, notarizes and staples the app, checks Gatekeeper and the extracted archive, then generates a local feed. It does not upload the release.
+4. Review the generated feed and confirm older entries still refer to their original URLs. Commit the versioned source, publish the corresponding `vX.Y.Z` GitHub release and attach the exact verified ZIP.
+5. Download that public asset again. Run `swift scripts/verify-update.swift /path/to/generated/appcast.xml /path/to/downloaded.zip` and compare the SHA-256 value with the prepared archive. A changed ZIP needs a new signature.
+6. Publish the generated `appcast.xml` to the repository root on `main` only after the public download verifies. Fetch the feed from the URL in `Info.plist` and verify it again. Check for Updates from the previous version, install, and check the installed version, signature, keyboard registration and menu bar.

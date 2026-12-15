@@ -1,23 +1,78 @@
 import AVFoundation
+import Carbon.HIToolbox
 import FluidAudio
 import Speech
 import SwiftUI
 
 enum Phase { case ready, loading, preparing, listening, finishing, inserted, retry, error }
 
+// Waveform updates should never redraw the dashboard or all of History.
+@MainActor final class Meter: ObservableObject {
+  @Published var levels = Array(repeating: 0.0, count: 28)
+  private var last = ContinuousClock.now
+  func reset() {
+    levels = Array(repeating: 0.0, count: 28)
+    last = .now
+  }
+  func append(_ value: Double) {
+    let now = ContinuousClock.now
+    guard now - last >= .milliseconds(32) else { return }
+    last = now
+    levels = levels.dropFirst() + [value]
+  }
+}
+
 @MainActor final class Session: ObservableObject {
   @Published var phase: Phase = .ready { didSet { changed() } }
   @Published var preview = ""
   @Published var notice = ""
-  @Published var levels = Array(repeating: 0.0, count: 28)
+  let meter = Meter()
+  @Published var startedAt: Date?
+  @Published var inputReady = false
+  @Published var retryTitle = "Retry"
+  @Published var recoveryAction: String?
+  @Published var queued = false
+  var showInsertion: () -> Void = {}
+  var retryShortcut: () -> Void = {}
+  var hideDashboard: () -> Void = {}
+  private var recover: (() -> Void)?
+  func refreshInput() { inputReady = Insertion.shared.ready }
+  func resolveError() {
+    let action = recover
+    cancel()
+    action?()
+  }
+  private var stagedEntry: UUID?
+  func stageForInsertion(_ text: String, entryID: UUID? = nil) {
+    guard !busy, !text.isEmpty else { return }
+    cancel()
+    hideDashboard()
+    stagedEntry = entryID
+    preview = text
+    retryTitle = "Insert"
+    notice = "Click a text field, then insert."
+    phase = .retry
+  }
   @Published var shortcut = true
   @Published var prepared = AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory())
   @Published var progress = 0
   @Published var keysUnavailable = false
-  var history: History?
+  var history: History? {
+    didSet {
+      oldValue?.didPrune = nil
+      history?.didPrune = { [weak self] entries in
+        guard let self, let staged = self.stagedEntry,
+          !entries.contains(where: { $0.id == staged })
+        else { return }
+        self.stagedEntry = nil
+        if self.phase == .retry || self.phase == .finishing { self.cancel() }
+      }
+    }
+  }
   var showSetup: () -> Void = {}
   var gesture = GestureState()
   var holdMode: Bool { UserDefaults.standard.bool(forKey: "hold") }
+  var autoMode: Bool { UserDefaults.standard.bool(forKey: "adaptiveHold") }
   var changed: () -> Void = {}
   var busy: Bool { [.loading, .preparing, .listening, .finishing].contains(phase) }
   private let model = SecondPass()
@@ -30,11 +85,13 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
   private var observer: NSObjectProtocol?
   private var generation = 0
 
-  func key(down pressed: Bool) {
-    switch gesture.handle(down: pressed, phase: phase, hold: holdMode) {
+  func key(down pressed: Bool, at time: TimeInterval) {
+    let mode: GestureState.Mode = autoMode ? .auto : (holdMode ? .hold : .toggle)
+    let action = gesture.handle(down: pressed, phase: phase, mode: mode, at: time)
+    if queued != gesture.pending { queued = gesture.pending }
+    switch action {
     case .start:
       begin()
-      gesture.holding = holdMode && phase == .preparing
     case .finish: complete()
     case .none: break
     }
@@ -88,7 +145,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     }
   }
 
-  func cancel() {
+  func cancel(preservingPress: Bool = false) {
     Insertion.shared.reset()
     generation += 1
     releaseWhenIdle()
@@ -100,7 +157,13 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     current?.stop()
     current = nil
     reader = nil
-    gesture.holding = false
+    if !preservingPress { gesture.reset() }
+    queued = false
+    startedAt = nil
+    recoveryAction = nil
+    recover = nil
+    retryTitle = "Retry"
+    stagedEntry = nil
     preview = ""
     notice = ""
     phase = .ready
@@ -108,6 +171,25 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
 
   private func fail(_ error: Error) {
     cancel()
+    if let voice = error as? VoiceError {
+      switch voice {
+      case .microphone, .device:
+        recoveryAction = "Settings"
+        let link =
+          voice == .microphone
+          ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+          : "x-apple.systempreferences:com.apple.Sound-Settings.extension?input"
+        recover = { if let url = URL(string: link) { NSWorkspace.shared.open(url) } }
+      case .missing:
+        prepared = false
+        recoveryAction = "Set up"
+        recover = showSetup
+      default: break
+      }
+    } else if !prepared {
+      recoveryAction = "Set up"
+      recover = showSetup
+    }
     notice = error.localizedDescription
     phase = .error
   }
@@ -117,10 +199,15 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
       showSetup()
       return
     }
-    if phase != .ready { cancel() }
+    if phase != .ready { cancel(preservingPress: true) }
+    guard !IsSecureEventInputEnabled() else {
+      notice = "Secure input is on. Choose a regular text field."
+      phase = .error
+      return
+    }
     idle?.cancel()
     let token = generation
-    levels = Array(repeating: 0, count: 28)
+    meter.reset()
     phase = .preparing
     operation = Task {
       do {
@@ -130,16 +217,17 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
           }
         }
         try Task.checkCancellation()
-        let capture = Capture()
+        let liveText = !UserDefaults.standard.bool(forKey: "compact")
+        let capture = Capture(preview: liveText)
         current = capture
         try capture.start { [weak self = self] value in
           DispatchQueue.main.async {
-            guard let self, token == self.generation else { return }
+            guard let self, token == self.generation, self.phase == .listening else { return }
             if value < 0 {
               self.fail(VoiceError.audio)
               return
             }
-            self.levels = self.levels.dropFirst() + [value]
+            self.meter.append(value)
           }
         }
         guard token == generation else {
@@ -156,20 +244,24 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
             }
           }
         }
+        startedAt = Date()
         phase = .listening
         warmModel()
-        reader = Task.detached(priority: .userInitiated) { [weak self = self] in
-          let live = try await LivePreview()
-          try Task.checkCancellation()
-          return try await live.transcribe(capture.pipe.stream) { [weak self] text, _ in
-            Task { @MainActor in
-              guard let self, token == self.generation, self.phase == .listening else { return }
-              self.preview = text
+        if liveText {
+          reader = Task.detached(priority: .userInitiated) {
+            [weak self = self, stream = capture.pipe.stream] in
+            let live = try await LivePreview()
+            try Task.checkCancellation()
+            return try await live.transcribe(stream) { [weak self] text, _ in
+              Task { @MainActor in
+                guard let self, token == self.generation, self.phase == .listening else { return }
+                self.preview = text
+              }
             }
           }
         }
         deadline = Task {
-          try? await Task.sleep(for: .seconds(300))
+          try? await Task.sleep(for: .seconds(Capture.maximumSeconds))
           if !Task.isCancelled && token == generation { finish() }
         }
       } catch { if token == generation { fail(error) } }
@@ -177,10 +269,13 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
   }
 
   private func finish() {
-    guard let capture = current, let reader, phase == .listening else { return }
+    guard let capture = current, phase == .listening else { return }
+    let reader = self.reader
     let token = generation
     Insertion.shared.captureTarget()
     phase = .finishing
+    if let observer { NotificationCenter.default.removeObserver(observer) }
+    observer = nil
     deadline?.cancel()
     capture.stop()
     if UserDefaults.standard.bool(forKey: "sounds") { NSSound(named: "Pop")?.play() }
@@ -204,17 +299,23 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
         guard token == generation else { return }
         if text.isEmpty {
           notice = "Apple Speech fallback"
-          text = try await reader.value
+          if let reader {
+            // A late preview or dropped buffer must never become a partial result.
+            text = (try? await reader.value) ?? ""
+          }
+          try Task.checkCancellation()
+          if text.isEmpty {
+            text = try await LivePreview().transcribe(audio)
+          }
         } else {
-          reader.cancel()
+          reader?.cancel()
         }
         guard token == generation else { return }
         guard !text.isEmpty else { throw NoSpeech() }
-        history?.add(text)
         deadline?.cancel()
         current = nil
         self.reader = nil
-        try await insert(text, token: token)
+        try await insert(text, token: token, saveToHistory: true)
       } catch { if token == generation { fail(error) } }
     }
   }
@@ -231,17 +332,28 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     }
   }
 
-  private func insert(_ text: String, token: Int) async throws {
+  private func insert(_ text: String, token: Int, saveToHistory: Bool = false) async throws {
     let outcome = try await Insertion.shared.deliver(text)
     guard token == generation else { return }
+    if saveToHistory { stagedEntry = history?.add(text) }
     switch outcome {
     case .inserted:
+      stagedEntry = nil
+      if gesture.resume(at: ProcessInfo.processInfo.systemUptime) {
+        cancel(preservingPress: true)
+        begin()
+        return
+      }
       notice = notice.isEmpty ? "Sent to cursor" : "Sent to cursor · Apple Speech"
       preview = ""
       phase = .inserted
       try await Task.sleep(for: .milliseconds(180))
       if token == generation { cancel() }
     case .unavailable, .uncertain:
+      retryTitle = "Retry"
+      gesture.reset()
+      queued = false
+      refreshInput()
       preview = text
       notice =
         outcome == .uncertain
@@ -254,25 +366,4 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
 
 struct NoSpeech: LocalizedError {
   var errorDescription: String? { "No speech detected. Try speaking closer to your microphone." }
-}
-struct GestureState {
-  enum Action { case start, finish, none }
-  var down = false
-  var holding = false
-
-  mutating func handle(down pressed: Bool, phase: Phase, hold: Bool) -> Action {
-    guard down != pressed else { return .none }
-    down = pressed
-    if !pressed {
-      defer { holding = false }
-      return holding && (phase == .listening || phase == .preparing) ? .finish : .none
-    }
-    switch phase {
-    case .listening, .preparing: return .finish
-    case .ready, .inserted, .retry, .error:
-      holding = hold
-      return .start
-    default: return .none
-    }
-  }
 }

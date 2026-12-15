@@ -33,6 +33,13 @@ extension ColorScheme {
   }
   var raised: Color { self == .dark ? Color(red: 0.26, green: 0.24, blue: 0.34) : .white }
   var wash: Color { lilac.opacity(self == .dark ? 0.12 : 0.32) }
+  var detail: Color { text.opacity(self == .dark ? 0.76 : 0.73) }
+  var hairline: Color { text.opacity(self == .dark ? 0.16 : 0.12) }
+  var highlight: Color { self == .dark ? lilac : Color(red: 0.35, green: 0.23, blue: 0.69) }
+  var critical: Color {
+    self == .dark
+      ? Color(red: 1, green: 0.56, blue: 0.57) : Color(red: 0.68, green: 0.10, blue: 0.19)
+  }
   var accent: Color { self == .dark ? lilac : ink }
   var onAccent: Color { self == .dark ? ink : .white }
 }
@@ -119,193 +126,459 @@ struct Icon: View {
   }
 }
 
-struct Cap: View {
+struct Pressable: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .opacity(!enabled ? 0.5 : (configuration.isPressed ? 0.68 : 1))
+  }
+}
+
+private struct Cap: View {
   @Environment(\.colorScheme) private var scheme
   let key: String
   init(_ key: String) { self.key = key }
+
   var body: some View {
     Text(key).font(.system(size: 13, weight: .semibold, design: .rounded))
-      .padding(.horizontal, 9).frame(height: 26)
-      .background(scheme.raised, in: RoundedRectangle(cornerRadius: 7))
-      .overlay(RoundedRectangle(cornerRadius: 7).stroke(scheme.text.opacity(0.13)))
-      .shadow(color: ink.opacity(0.17), radius: 0, y: 2)
+      .padding(.horizontal, 9).frame(minWidth: 29, minHeight: 25)
+      .background {
+        RoundedRectangle(cornerRadius: 7).fill(scheme.raised)
+          .shadow(color: ink.opacity(0.17), radius: 0, y: 2)
+      }
+      .overlay(RoundedRectangle(cornerRadius: 7).stroke(scheme.hairline))
+  }
+}
+
+private struct Banner: View {
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    VStack(spacing: -2) {
+      ZStack {
+        HStack(spacing: 0) {
+          wave
+          Spacer(minLength: 162)
+          wave.scaleEffect(x: -1)
+        }
+        Pup().frame(width: 144, height: 144)
+          .background(Circle().fill(scheme == .dark ? lilac : .clear).padding(5))
+      }
+      Text("Yap away").font(.system(size: 35, weight: .black, design: .rounded)).tracking(-1.2)
+        .accessibilityAddTraits(.isHeader)
+    }
+    .frame(maxWidth: .infinity).frame(height: 224)
+    .background(
+      LinearGradient(
+        colors: scheme == .dark
+          ? [Color(red: 0.31, green: 0.255, blue: 0.49), Color(red: 0.18, green: 0.15, blue: 0.30)]
+          : [Color(red: 0.89, green: 0.86, blue: 1), lilac],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
+    )
+  }
+
+  private var wave: some View {
+    let bars: [CGFloat] = [16, 31, 62, 37, 13, 23, 54, 87, 49, 29, 14, 9]
+    return HStack(spacing: 6) {
+      ForEach(bars.indices, id: \.self) { index in
+        Capsule().fill(scheme == .dark ? lilac.opacity(0.39) : Color.white.opacity(0.60))
+          .frame(width: 5, height: bars[index])
+      }
+    }.accessibilityHidden(true)
   }
 }
 
 struct Home: View {
   @Environment(\.colorScheme) private var scheme
   @ObservedObject var session: Session
-  @AppStorage("hold") var hold = false
+  @AppStorage("hold") private var hold = false
+  @AppStorage("adaptiveHold") private var auto = false
+  @State private var shortcutRetried = false
+
+  private var downloading: Bool { session.phase == .loading }
+  private var listening: Bool { session.phase == .listening }
+  private var setup: Bool { !session.prepared || !session.inputReady }
+
   var body: some View {
     VStack(spacing: 0) {
-      ZStack {
-        LinearGradient(
-          colors: scheme == .dark
-            ? [
-              Color(red: 0.31, green: 0.255, blue: 0.49), Color(red: 0.18, green: 0.15, blue: 0.30),
-            ]
-            : [Color(red: 0.88, green: 0.85, blue: 1), lilac], startPoint: .topLeading,
-          endPoint: .bottomTrailing)
-        HStack(spacing: 6) {
-          ForEach(0..<45, id: \.self) { i in
-            let height = 7 + abs(sin(Double(i) * 0.81)) * (i % 3 == 0 ? 80 : 45)
-            Capsule().fill(scheme == .dark ? lilac.opacity(0.35) : Color.white.opacity(0.51)).frame(
-              width: 5, height: abs(i - 22) < 8 ? 0 : height)
+      Banner()
+      VStack(spacing: 16) {
+        Group {
+          if setup {
+            setupInstructions
+          } else if !session.shortcut {
+            shortcutConflict
+          } else {
+            shortcuts
           }
-        }.accessibilityHidden(true)
-        VStack(spacing: -13) {
-          Pup().frame(width: 154, height: 154).background(
-            Circle().fill(scheme == .dark ? lilac : .clear).padding(5))
-          Text("yappy").font(.system(size: 58, weight: .black, design: .rounded)).tracking(-3)
-        }.padding(.top, 6)
-      }.frame(height: 232).clipped()
-      VStack(spacing: 19) {
-        Text("Yap away").font(
-          .system(size: 21, weight: .bold, design: .rounded))
-        HStack(spacing: 6) {
-          Cap("⌥ Option")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        Button(action: primaryAction) {
+          primaryLabel
+            .font(.system(size: 15, weight: .bold, design: .rounded))
+            .foregroundStyle(scheme.onAccent)
+            .frame(maxWidth: .infinity).frame(height: 46)
+            .background(scheme.accent, in: Capsule()).contentShape(Capsule())
+        }
+        .buttonStyle(Pressable())
+        .disabled(session.busy && !listening && !downloading)
+        Label("On device  ·  US English  ·  No audio saved", systemImage: "lock.fill")
+          .font(.system(size: 12, weight: .medium)).foregroundStyle(scheme.detail)
+      }
+      .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 25)
+    }.foregroundStyle(scheme.text).background(scheme.canvas)
+  }
+
+  @ViewBuilder private var primaryLabel: some View {
+    if downloading {
+      Label("Cancel download", systemImage: "xmark.circle")
+    } else if listening {
+      Label("Finish dictation", systemImage: "checkmark")
+    } else if !session.prepared {
+      Label("Download Parakeet V3", systemImage: "arrow.down.circle")
+    } else if !session.inputReady {
+      Label("Set up text insertion", systemImage: "keyboard")
+    } else {
+      Label("Start dictation", systemImage: "mic.fill")
+    }
+  }
+
+  private func primaryAction() {
+    if downloading {
+      session.cancel()
+    } else if listening {
+      session.toggle()
+    } else if !session.prepared {
+      session.prepareModel()
+    } else if !session.inputReady {
+      session.showInsertion()
+    } else {
+      session.toggle()
+    }
+  }
+
+  private var setupInstructions: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      Text("One-time setup").font(.system(size: 20, weight: .bold, design: .rounded))
+      step(
+        1, ready: session.prepared, title: "Download Parakeet V3",
+        detail: session.prepared
+          ? "Your speech model is ready."
+          : "Get the speech model from Hugging Face to transcribe on this Mac."
+      )
+      if downloading {
+        HStack {
+          ProgressView(value: Double(session.progress), total: 100)
+            .tint(scheme.highlight).accessibilityLabel("Model download")
+          Text("\(session.progress)%").monospacedDigit()
+        }
+      } else {
+        step(
+          2, ready: session.inputReady, title: "Enable the yappy input source",
+          detail: "Insert text at your cursor without using the clipboard.")
+      }
+    }
+  }
+
+  private func step(_ index: Int, ready: Bool, title: String, detail: String) -> some View {
+    HStack(alignment: .top, spacing: 11) {
+      Group {
+        if ready { Image(systemName: "checkmark") } else { Text("\(index)") }
+      }.font(.system(size: 13, weight: .bold, design: .rounded))
+        .frame(width: 26, height: 26).background(scheme.wash, in: Circle())
+        .accessibilityLabel(ready ? "Complete" : "Step \(index)")
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).font(.system(size: 14, weight: .semibold))
+        Text(detail).foregroundStyle(scheme.detail).fixedSize(horizontal: false, vertical: true)
+      }
+    }.accessibilityElement(children: .combine)
+  }
+
+  private var shortcutConflict: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label(
+        shortcutRetried ? "Option–Space is still unavailable" : "Option–Space is unavailable",
+        systemImage: "keyboard"
+      )
+      .font(.system(size: 17, weight: .bold, design: .rounded))
+      Text(
+        "Quit any other app using this shortcut, then try again. You can still start dictation from the dog in the menu bar and finish with Return."
+      )
+      .lineSpacing(2).foregroundStyle(scheme.detail)
+      Button {
+        session.retryShortcut()
+        shortcutRetried = !session.shortcut
+      } label: {
+        Label("Try shortcut again", systemImage: "arrow.clockwise").fontWeight(.semibold)
+          .foregroundStyle(scheme.highlight).padding(.vertical, 4)
+      }.buttonStyle(Pressable())
+    }
+  }
+
+  private var shortcuts: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Click a text field, then use these shortcuts.")
+        .font(.system(size: 14, weight: .medium)).foregroundStyle(scheme.detail)
+        .padding(.bottom, 10)
+      shortcut(
+        auto ? "Tap or hold to talk" : (hold ? "Hold to talk" : "Start talking"),
+        symbol: "mic"
+      ) {
+        Cap("⌥ Option")
+        Cap("Space")
+      }
+      Divider()
+      shortcut("Insert text", symbol: "character.cursor.ibeam") {
+        if hold && !auto {
+          Text("Release or").foregroundStyle(scheme.detail)
+          Cap("Return ↩").help("Return or keypad Enter")
+        } else {
+          Cap("Return ↩").help("Return or keypad Enter")
+          Text("or").foregroundStyle(scheme.detail)
+          Cap("⌥")
           Cap("Space")
-          Spacer()
-          Text(hold ? "Hold to talk" : "Tap to start and stop").foregroundStyle(
-            scheme.text.opacity(0.76))
         }
-        Divider()
-        VStack(spacing: 6) {
-          if !session.prepared {
-            Text("One-time setup").fontWeight(.semibold)
-            Text("Download Parakeet V3 from Hugging Face for on-device transcription.")
-              .multilineTextAlignment(.center)
-          } else {
-            Text(
-              hold
-                ? "Release to finish or press Return." : "Press Return or Option–Space to finish."
-            ).fontWeight(.semibold)
-            Text("Escape discards your recording.")
-          }
-        }.foregroundStyle(scheme.text.opacity(0.78))
-        if !session.shortcut {
-          Text(
-            "Option–Space is in use. Free the shortcut and reopen yappy, or use the menu bar."
-          ).fixedSize(horizontal: false, vertical: true)
-        }
-        Button {
-          if session.phase == .loading {
-            session.cancel()
-          } else if session.prepared {
-            session.toggle()
-          } else {
-            session.prepareModel()
-          }
-        } label: {
-          Label(
-            session.phase == .loading
-              ? "Cancel download · \(session.progress)%"
-              : !session.prepared
-                ? "Download Parakeet V3"
-                : session.phase == .listening ? "Finish dictation" : "Start dictation",
-            systemImage: session.phase == .loading
-              ? "xmark.circle"
-              : !session.prepared
-                ? "arrow.down.circle" : session.phase == .listening ? "stop.fill" : "mic.fill"
-          )
-          .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(scheme.onAccent)
-          .frame(maxWidth: .infinity).frame(height: 46)
-          .background(scheme.accent, in: Capsule()).contentShape(Capsule())
-        }.buttonStyle(.plain).disabled(
-          session.busy && session.phase != .listening && session.phase != .loading)
-        Label("On device  ·  US English  ·  No audio stored", systemImage: "lock.fill")
-          .font(.callout).foregroundStyle(scheme.text.opacity(0.7))
-      }.padding(28)
-    }.frame(width: 430, height: 590, alignment: .top).foregroundStyle(scheme.text).background(
-      scheme.canvas)
+      }
+      Divider()
+      shortcut("Discard", symbol: "xmark") { Cap("Esc") }
+      if auto {
+        Text("When you hold the shortcut, release it to insert.")
+          .foregroundStyle(scheme.detail).padding(.top, 4)
+      }
+    }
+  }
+
+  private func shortcut<Keys: View>(_ label: String, symbol: String, @ViewBuilder keys: () -> Keys)
+    -> some View
+  {
+    HStack(spacing: 6) {
+      Image(systemName: symbol).font(.system(size: 14, weight: .medium))
+        .foregroundStyle(scheme.highlight).frame(width: 20).accessibilityHidden(true)
+      Text(label).font(.system(size: 14, weight: .semibold))
+      Spacer()
+      keys()
+    }.frame(height: 47).accessibilityElement(children: .combine)
+  }
+}
+
+private struct Elapsed: View {
+  @Environment(\.colorScheme) private var scheme
+  let start: Date?
+
+  var body: some View {
+    if let start {
+      TimelineView(.periodic(from: start, by: 1)) { time in
+        elapsed(max(0, Int(time.date.timeIntervalSince(start))))
+      }
+    } else {
+      elapsed(0)
+    }
+  }
+
+  private func elapsed(_ seconds: Int) -> some View {
+    let remaining = max(0, Capture.maximumSeconds - seconds)
+    let ending = remaining <= 30
+    let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
+    return Text(ending ? "\(remaining)s left" : clock)
+      .font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
+      .foregroundStyle(ending ? scheme.critical : scheme.text)
+      .accessibilityLabel(ending ? "Recording ends in" : "Listening")
+      .accessibilityValue(
+        ending ? "\(remaining) seconds" : "\(seconds / 60) minutes, \(seconds % 60) seconds"
+      )
+      .help("Recording stops automatically after \(Capture.maximumSeconds / 60) minutes.")
+  }
+}
+
+// Only this canvas observes the microphone. Updating the meter shouldn't lay out
+// the transcript or rebuild the dashboard at audio callback frequency.
+private struct Waveform: View {
+  @Environment(\.colorScheme) private var scheme
+  @ObservedObject var meter: Meter
+
+  var body: some View {
+    let levels = meter.levels
+    let color = scheme.highlight
+    Canvas { context, size in
+      guard !levels.isEmpty else { return }
+      let step = size.width / CGFloat(levels.count)
+      let thickness = min(4, step * 0.58)
+      var bars = Path()
+      for (index, value) in levels.enumerated() {
+        let height = thickness + (size.height - thickness) * min(1, max(value, 0))
+        let rect = CGRect(
+          x: (CGFloat(index) + 0.5) * step - thickness / 2,
+          y: (size.height - height) / 2, width: thickness, height: height)
+        bars.addRoundedRect(
+          in: rect, cornerSize: CGSize(width: thickness / 2, height: thickness / 2))
+      }
+      context.fill(
+        bars,
+        with: .linearGradient(
+          Gradient(colors: [color.opacity(0.50), color, color]),
+          startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
+    }
+    .frame(height: 26).accessibilityHidden(true)
   }
 }
 
 struct Overlay: View {
-  private var highlight: Color {
-    scheme == .dark ? lilac : Color(red: 0.38, green: 0.26, blue: 0.74)
-  }
   @Environment(\.colorScheme) private var scheme
-  @AppStorage("compact") var compact = false
+  @AppStorage("compact") private var compact = false
+  @AppStorage("top") private var top = false
   @ObservedObject var session: Session
+
+  private var liveText: Bool { !compact && !session.preview.isEmpty }
+
   var body: some View {
-    VStack(spacing: 12) {
-      if session.keysUnavailable && session.phase == .listening {
-        Text("Shortcut unavailable · use the buttons").font(.caption)
-      }
-      if !compact && session.phase == .listening && !session.preview.isEmpty {
-        Text(session.preview).lineLimit(3).truncationMode(.head).frame(
-          maxWidth: .infinity, alignment: .leading
-        )
-        .font(.system(size: 16, weight: .medium)).padding(.horizontal, 5)
-      }
-      HStack(spacing: 12) {
-        switch session.phase {
-        case .listening:
-          Button {
-            session.cancel()
-          } label: {
-            Image(systemName: "xmark.circle.fill").font(.title)
-          }.help("Discard").accessibilityLabel("Discard")
-          HStack(spacing: 3) {
-            ForEach(0..<28, id: \.self) { i in
-              Capsule().fill(highlight).frame(width: 4, height: 4 + session.levels[i] * 27)
-            }
-          }.frame(height: 32).accessibilityLabel("Listening")
-          Button {
-            session.toggle()
-          } label: {
-            Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(highlight)
-          }.help("Finish dictation").accessibilityLabel("Finish dictation")
-        case .retry:
-          VStack(alignment: .leading, spacing: 10) {
-            ScrollView {
-              Text(session.preview).font(.system(size: 15)).frame(
-                maxWidth: .infinity, alignment: .leading
-              ).fixedSize(horizontal: false, vertical: true)
-            }.frame(height: 72)
-            HStack {
-              Text(session.notice).font(.callout)
-              Spacer()
-              Button("Retry") { session.retryInsertion() }.foregroundStyle(highlight)
-              Button {
-                session.cancel()
-              } label: {
-                Image(systemName: "xmark")
-              }.accessibilityLabel("Dismiss transcript")
-            }
-          }
-        case .inserted:
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(highlight)
-          Text(
-            session.notice
-          )
-        case .error:
-          Text(session.notice).lineLimit(4).fixedSize(horizontal: false, vertical: true)
-          Button {
-            session.cancel()
-          } label: {
-            Image(systemName: "xmark")
-          }.accessibilityLabel("Dismiss")
-        default:
+    Group {
+      switch session.phase {
+      case .listening: recording
+      case .retry: retry
+      case .error: error
+      case .inserted:
+        Label(session.notice, systemImage: "checkmark.circle.fill")
+          .padding(.horizontal, 17).frame(height: 46)
+      case .ready, .loading:
+        // The panel stays hosted between dictations. Keep it idle while hidden.
+        Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+      case .preparing, .finishing:
+        HStack(spacing: 10) {
           ProgressView().controlSize(.small)
-          Text(session.phase == .preparing ? "Getting ready…" : "Finishing…")
-          Button {
-            session.cancel()
-          } label: {
-            Image(systemName: "xmark")
-          }.accessibilityLabel("Cancel")
+          Text(
+            session.phase == .preparing
+              ? "Getting ready…"
+              : (session.queued ? "Finishing · Next dictation queued" : "Finishing…"))
+          dismiss("Cancel")
+        }.padding(.leading, 17).padding(.trailing, 8).padding(.vertical, 8)
+      }
+    }
+    .font(.system(size: 14, weight: .semibold, design: .rounded))
+    .buttonStyle(Pressable()).foregroundStyle(scheme.text)
+    .background(
+      RoundedRectangle(cornerRadius: 24)
+        .fill(scheme == .dark ? Color(red: 0.17, green: 0.16, blue: 0.23) : scheme.canvas)
+        .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+    )
+    .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(scheme.hairline))
+    .padding(.vertical, 9)
+    .frame(width: 414, height: 174, alignment: top ? .top : .bottom)
+  }
+
+  private var recording: some View {
+    let expanded = liveText || session.keysUnavailable
+    return VStack(spacing: 8) {
+      if top { controls }
+      if expanded {
+        VStack(alignment: .leading, spacing: 5) {
+          if liveText { transcript(follow: true) }
+          if session.keysUnavailable {
+            Text("Some shortcuts are unavailable. Use the buttons.")
+              .font(.system(size: 12, weight: .medium)).foregroundStyle(scheme.detail)
+          }
         }
-      }.font(.system(size: 14, weight: .semibold, design: .rounded))
-    }.buttonStyle(.plain).foregroundStyle(scheme.text).padding(17).frame(maxWidth: 390)
-      .background(
-        scheme == .dark ? scheme.raised : scheme.canvas, in: RoundedRectangle(cornerRadius: 27)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(top ? .bottom : .top, 6)
+      }
+      if !top { controls }
+    }
+    .padding(8).frame(width: expanded ? 390 : 266)
+  }
+
+  private var controls: some View {
+    HStack(spacing: 11) {
+      dismiss("Discard recording")
+      HStack(spacing: 5) {
+        Circle().fill(scheme.critical).frame(width: 7, height: 7)
+        Elapsed(start: session.startedAt)
+      }.accessibilityElement(children: .combine)
+      Waveform(meter: session.meter)
+      Button {
+        session.toggle()
+      } label: {
+        Image(systemName: "checkmark").foregroundStyle(scheme.onAccent)
+          .frame(width: 32, height: 32).background(scheme.accent, in: Circle())
+          .contentShape(Circle())
+      }.help("Finish and insert").accessibilityLabel("Finish and insert")
+    }
+  }
+
+  private func transcript(follow: Bool) -> some View {
+    let text = Text(session.preview)
+      .font(.system(size: 15, weight: .medium)).lineSpacing(2)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+    return ViewThatFits(in: .vertical) {
+      text
+      ScrollView {
+        text.padding(.trailing, 8)
+      }
+      .defaultScrollAnchor(follow ? .bottom : .top)
+      .mask(
+        LinearGradient(
+          stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.13)],
+          startPoint: follow ? .top : .bottom, endPoint: follow ? .bottom : .top)
       )
-      .overlay(RoundedRectangle(cornerRadius: 27).stroke(scheme.text.opacity(0.17)))
-      .fixedSize(
-        horizontal: (compact || session.preview.isEmpty) && session.phase != .error
-          && session.phase != .retry, vertical: true
-      )
-      .frame(width: 414, height: 174, alignment: .bottom)
+    }.frame(maxHeight: 63).fixedSize(horizontal: false, vertical: true)
+  }
+
+  private var retry: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      transcript(follow: false).padding(.horizontal, 8)
+      Divider()
+      HStack(spacing: 9) {
+        Text(session.inputReady ? session.notice : "Enable yappy to insert this text.")
+          .foregroundStyle(scheme.detail)
+          .font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+          .padding(.leading, 6)
+        Spacer(minLength: 0)
+        if session.inputReady {
+          action(session.retryTitle, perform: session.retryInsertion)
+        } else {
+          action("Set up", perform: session.showInsertion)
+        }
+        dismiss("Dismiss transcript")
+      }
+    }.padding(.top, 16).padding(.horizontal, 11).padding(.bottom, 10).frame(width: 390)
+  }
+
+  private var error: some View {
+    VStack(spacing: 10) {
+      HStack(alignment: .top, spacing: 10) {
+        Image(systemName: "exclamationmark.circle.fill")
+          .font(.system(size: 17)).foregroundStyle(scheme.critical).padding(.top, 6)
+        let message = Text(session.notice).font(.system(size: 14, weight: .medium))
+          .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        ViewThatFits(in: .vertical) {
+          message
+          ScrollView { message }
+        }.frame(maxHeight: 78).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+        dismiss("Dismiss")
+      }
+      if let label = session.recoveryAction {
+        action(label, perform: session.resolveError)
+      }
+    }
+    .padding(.leading, 16).padding(.trailing, 11).padding(.vertical, 12)
+    .frame(width: 390)
+  }
+
+  private func dismiss(_ label: String) -> some View {
+    Button {
+      session.cancel()
+    } label: {
+      Image(systemName: "xmark").font(.system(size: 12, weight: .bold))
+        .frame(width: 32, height: 32).background(scheme.text.opacity(0.08), in: Circle())
+        .contentShape(Circle())
+    }.help(label).accessibilityLabel(label)
+  }
+
+  private func action(_ title: String, perform: @escaping () -> Void) -> some View {
+    Button(action: perform) {
+      Text(title).foregroundStyle(scheme.onAccent).padding(.horizontal, 14)
+        .frame(height: 32).background(scheme.accent, in: Capsule()).contentShape(Capsule())
+    }.fixedSize()
   }
 }

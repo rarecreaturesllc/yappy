@@ -16,17 +16,10 @@ BOOL YapHasComposition(NSRange marked) {
     return marked.location != NSNotFound && marked.length > 0;
 }
 
-BOOL YapIsOwnClient(id obj) {
-    @try {
-        return [[(id<IMKTextInput>)obj bundleIdentifier] isEqualToString:NSBundle.mainBundle.bundleIdentifier];
-    } @catch (NSException *exception) { return YES; }
-}
-
 // Ask only for the character immediately before an empty selection. Some
 // editors cannot supply context. In that case preserve the transcript verbatim.
-static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text) {
+static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text, NSRange caret) {
     @try {
-        NSRange caret = [client selectedRange];
         if (caret.length || !caret.location || caret.location >= NSNotFound) return text;
         unichar first = [text characterAtIndex:0];
         NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
@@ -47,14 +40,19 @@ static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text) {
     }
 }
 
-YapDelivery YapInsert(id obj, NSString *target, NSString *text) {
+YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAPE ^mayCommit)(void)) {
     id<IMKTextInput> client = obj;
     BOOL sent = NO;
     @try {
         if (!client || !text.length || !target.length ||
-            ![[client bundleIdentifier] isEqualToString:target] ||
-            YapHasComposition([client markedRange])) return YapDeliveryUnavailable;
-        text = YapSpacedText(client, text);
+            ![[client bundleIdentifier] isEqualToString:target]) return YapDeliveryUnavailable;
+        NSRange caret = [client selectedRange];
+        if (caret.location >= NSNotFound || caret.length >= NSNotFound ||
+            YapHasComposition([client markedRange])) return YapDeliveryBlocked;
+        text = YapSpacedText(client, text, caret);
+        // Calls to the remote text client can pump the run loop. Revalidate
+        // after probing spacing, at the last point before the one-way insert.
+        if (!NSEqualRanges(caret, [client selectedRange]) || !mayCommit()) return YapDeliveryBlocked;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
         return YapDeliverySent;
@@ -71,12 +69,33 @@ void YapCheck(void (^block)(void)) {
     }
 }
 
-// Test only. Use anonymous in-process ports, never a registered service.
+// Test only. Mirror an IMK client's plain-string response instead of
+// attempting to serialize NSTextView's private font/layout attributes.
+@interface YapTestEditor : NSObject
+@property(nonatomic, strong) NSTextView *view;
+@end
+
+@implementation YapTestEditor
+- (NSString *)bundleIdentifier { return @"test.editor"; }
+- (NSRange)selectedRange { return self.view.selectedRange; }
+- (NSRange)markedRange { return self.view.markedRange; }
+- (NSAttributedString *)attributedSubstringFromRange:(NSRange)range {
+    NSString *text = [self.view.string substringWithRange:range];
+    return [[NSAttributedString alloc] initWithString:text];
+}
+- (void)insertText:(id)text replacementRange:(NSRange)range {
+    [self.view insertText:text replacementRange:range];
+}
+@end
+
+// Use anonymous in-process ports, never a registered service.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 id YapTestClient(id view) {
     NSConnection *service = [[NSConnection alloc] initWithReceivePort:[NSMachPort port] sendPort:nil];
-    service.rootObject = view;
+    YapTestEditor *client = [YapTestEditor new];
+    client.view = view;
+    service.rootObject = client;
     NSConnection *peer = [[NSConnection alloc] initWithReceivePort:[NSMachPort port] sendPort:service.receivePort];
     peer.replyTimeout = 2;
     peer.requestTimeout = 2;

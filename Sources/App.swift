@@ -18,7 +18,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let session = Session()
   var item: NSStatusItem!
   var hotkey: EventHotKeyRef?
-  var temporary: [EventHotKeyRef] = []
+  private var installedHandler = false
+  private var temporary: [UInt32: EventHotKeyRef] = [:]
+  private var pressed: Set<UInt32> = []
+  private var releaseTimers: [UInt32: Task<Void, Never>] = [:]
   lazy var history = History()
   lazy var updates = SPUStandardUpdaterController(
     startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
@@ -40,10 +43,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       render()
       exit(0)
     }
-    if CommandLine.arguments.contains("--test-audio") {
+    if CommandLine.arguments.contains("--test-audio")
+      || CommandLine.arguments.contains("--test-parakeet")
+    {
       Task {
         do {
-          try await testAudio()
+          if CommandLine.arguments.contains("--test-parakeet") {
+            try await AudioChecks.parakeet(URL(fileURLWithPath: CommandLine.arguments.last!))
+          } else {
+            try await testAudio()
+          }
           exit(0)
         } catch {
           print(error)
@@ -59,10 +68,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     (Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system)
       .apply()
     Insertion.shared.start()
+    session.refreshInput()
     _ = updates
     session.history = history
     session.warmModel()
     session.showSetup = { [weak self] in self?.show() }
+    session.showInsertion = { [weak self] in self?.insertion() }
+    session.hideDashboard = { [weak self] in self?.hideDashboard() }
+    session.retryShortcut = { [weak self] in self?.register() }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -80,7 +93,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     session.changed = { [weak self] in self?.update() }
     register()
     update()
-    if !session.prepared || !session.shortcut || UserDefaults.standard.bool(forKey: "openWindow") {
+    if !session.prepared || !session.inputReady || !session.shortcut
+      || UserDefaults.standard.bool(forKey: "openWindow")
+    {
       show()
     }
     NSWorkspace.shared.notificationCenter.addObserver(
@@ -88,60 +103,97 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func register() {
-    var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
-      EventTypeSpec(eventClass: UInt32(kEventClassKeyboard), eventKind: UInt32($0))
-    }
-    let target = GetApplicationEventTarget()
-    let result = InstallEventHandler(
-      target,
-      { _, event, ptr in
-        guard let event, let ptr else { return OSStatus(eventNotHandledErr) }
-        let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
-        let session = Unmanaged<Session>.fromOpaque(ptr).takeUnretainedValue()
-        var key = EventHotKeyID()
-        guard
-          GetEventParameter(
-            event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
-            MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x7961_7021
-        else { return OSStatus(eventNotHandledErr) }
-        let id = key.id
-        MainActor.assumeIsolated {
-          switch id {
-          case 1: session.key(down: down)
-          case 2, 3: if down { session.complete() }
-          case 4: if down { session.cancel() }
-          default: break
+    guard hotkey == nil else { return }
+    if !installedHandler {
+      var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+        EventTypeSpec(eventClass: UInt32(kEventClassKeyboard), eventKind: UInt32($0))
+      }
+      let target = GetApplicationEventTarget()
+      let result = InstallEventHandler(
+        target,
+        { _, event, ptr in
+          guard let event, let ptr else { return OSStatus(eventNotHandledErr) }
+          let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+          let app = Unmanaged<App>.fromOpaque(ptr).takeUnretainedValue()
+          var key = EventHotKeyID()
+          guard
+            GetEventParameter(
+              event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+              nil,
+              MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x7961_7021
+          else { return OSStatus(eventNotHandledErr) }
+          let time = GetEventTime(event)
+          MainActor.assumeIsolated {
+            app.handleHotKey(key.id, down: down, at: time)
           }
-        }
-        return noErr
-      }, 2, &events, Unmanaged.passUnretained(session).toOpaque(), nil)
+          return noErr
+        }, 2, &events, Unmanaged.passUnretained(self).toOpaque(), nil)
+      installedHandler = result == noErr
+    }
+    var ref: EventHotKeyRef?
     session.shortcut =
-      result == noErr
+      installedHandler
       && RegisterEventHotKey(
         UInt32(kVK_Space), UInt32(optionKey),
-        EventHotKeyID(signature: 0x7961_7021, id: 1), target, 0, &hotkey) == noErr
+        EventHotKeyID(signature: 0x7961_7021, id: 1), GetApplicationEventTarget(), 0, &ref) == noErr
+    if session.shortcut { hotkey = ref }
+  }
+
+  // Register only specific shortcuts. Keep a held Return registered until its
+  // key-up, so its auto-repeat cannot submit a message after dictation ends.
+  private func handleHotKey(_ id: UInt32, down: Bool, at time: TimeInterval) {
+    if id == 1 {
+      session.key(down: down, at: time)
+      return
+    }
+    guard temporary[id] != nil else { return }
+    if !down {
+      releaseKey(id)
+      return
+    }
+    guard pressed.insert(id).inserted else { return }
+    releaseTimers[id] = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(5))
+      if !Task.isCancelled { self?.releaseKey(id) }
+    }
+    switch id {
+    case 2, 3: session.complete()
+    case 4: session.cancel()
+    default: break
+    }
+  }
+
+  private func releaseKey(_ id: UInt32) {
+    pressed.remove(id)
+    releaseTimers.removeValue(forKey: id)?.cancel()
+    updateTemporaryKeys()
+  }
+
+  private func updateTemporaryKeys() {
+    let recording = session.phase == .listening || session.phase == .preparing
+    var unavailable = false
+    for (id, code) in [(UInt32(2), kVK_Return), (3, kVK_ANSI_KeypadEnter), (4, kVK_Escape)] {
+      let required = recording || (id == 4 && session.phase == .finishing)
+      if required && temporary[id] == nil {
+        var key: EventHotKeyRef?
+        let result = RegisterEventHotKey(
+          UInt32(code), 0, EventHotKeyID(signature: 0x7961_7021, id: id),
+          GetApplicationEventTarget(), 0, &key)
+        if result == noErr, let key {
+          temporary[id] = key
+        } else {
+          unavailable = true
+        }
+      } else if !required, !pressed.contains(id), let key = temporary.removeValue(forKey: id) {
+        UnregisterEventHotKey(key)
+      }
+    }
+    if session.keysUnavailable != unavailable { session.keysUnavailable = unavailable }
   }
 
   func update() {
     let recording = session.phase == .listening
-    let active = recording || session.phase == .preparing
-    if active && temporary.isEmpty {
-      session.keysUnavailable = false
-      for (id, code) in [(2, kVK_Return), (3, kVK_ANSI_KeypadEnter), (4, kVK_Escape)] {
-        var key: EventHotKeyRef?
-        let result = RegisterEventHotKey(
-          UInt32(code), 0, EventHotKeyID(signature: 0x7961_7021, id: UInt32(id)),
-          GetApplicationEventTarget(), 0, &key)
-        if result == noErr, let key {
-          temporary.append(key)
-        } else {
-          session.keysUnavailable = true
-        }
-      }
-    } else if !active {
-      for key in temporary { UnregisterEventHotKey(key) }
-      temporary.removeAll()
-    }
+    updateTemporaryKeys()
     item.button?.image = dog
     item.button?.title = recording ? " •" : ""
     item.button?.setAccessibilityLabel(recording ? "yappy recording" : "yappy")
@@ -149,7 +201,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       panel.orderOut(nil)
       return
     }
-    if session.phase == .preparing { window?.orderOut(nil) }
+    if session.phase == .preparing { hideDashboard() }
     if !panel.isVisible,
       let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
         ?? NSScreen.main
@@ -172,11 +224,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     if session.phase == .listening || !session.busy {
       add(session.phase == .listening ? "Finish dictation" : "Start dictation", #selector(toggle))
+      if session.shortcut {
+        menu.items.last?.keyEquivalent = " "
+        menu.items.last?.keyEquivalentModifierMask = .option
+      }
     }
     if session.busy {
       add(session.phase == .loading ? "Cancel download" : "Discard", #selector(discard))
     }
     menu.addItem(.separator())
+    if !session.busy {
+      history.expire()
+      if session.phase == .retry {
+        add("Insert pending text", #selector(insertPending))
+      } else if !history.entries.isEmpty {
+        add("Insert last dictation", #selector(insertLast))
+      }
+    }
     add("Text Insertion…", #selector(insertion))
     add("History…", #selector(recent))
     add("Settings…", #selector(settings), ",")
@@ -186,13 +250,47 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     add("Quit yappy", #selector(quit), "q")
   }
 
-  @objc func wake() { history.expire() }
+  @objc func insertLast() {
+    history.expire()
+    guard !session.busy, let entry = history.entries.first else { return }
+    session.stageForInsertion(entry.text, entryID: entry.id)
+    session.retryInsertion()
+  }
+
+  @objc func insertPending() { session.retryInsertion() }
+
+  private func hideDashboard() {
+    guard window?.isVisible == true else { return }
+    window.orderOut(nil)
+    if NSApp.isActive { NSApp.hide(nil) }
+  }
+
+  func applicationDidBecomeActive(_ notification: Notification) {
+    if !session.busy { session.refreshInput() }
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    session.cancel()
+    history.flush()
+    if let hotkey { UnregisterEventHotKey(hotkey) }
+    for key in temporary.values { UnregisterEventHotKey(key) }
+  }
+
+  @objc func wake() {
+    Insertion.shared.invalidateConnection()
+    session.gesture.reset(releaseKey: true)
+    for id in pressed { releaseKey(id) }
+    if !session.shortcut { register() }
+    session.refreshInput()
+    history.expire()
+  }
   @objc func check() { updates.checkForUpdates(nil) }
   @objc func insertion() { open(.insertion) }
   @objc func recent() { open(.history) }
   @objc func settings() { open(.settings) }
   @objc func show() { open(.home) }
   func open(_ page: Page) {
+    session.refreshInput()
     navigation.page = page
     history.expire()
     if window == nil {

@@ -27,10 +27,18 @@ enum Retention: Int, CaseIterable {
   @Published private(set) var entries: [Entry] = []
   @Published private(set) var retention: Retention
   @Published private(set) var problem: String?
+  // Let a recovery overlay drop its staged copy when an entry expires or
+  // is explicitly removed, including entries hidden by the search filter.
+  var didPrune: (([Entry]) -> Void)?
   private let file: URL
   private let defaults: UserDefaults
   private var timer: Timer?
   private var readable = true
+  // Serialize writes. A late autosave must never recreate a deleted history.
+  private let writer = DispatchQueue(label: "yappy.history", qos: .utility)
+  private var revision: UInt64 = 0
+  private var pending: DispatchWorkItem?
+  private var onDisk = false
 
   init(
     directory: URL = URL.applicationSupportDirectory.appending(path: "yap"),
@@ -40,6 +48,7 @@ enum Retention: Int, CaseIterable {
     file = directory.appending(path: "transcripts.json")
     retention = Retention(rawValue: defaults.object(forKey: "retention") as? Int ?? 1) ?? .day
     if FileManager.default.fileExists(atPath: file.path) {
+      onDisk = true
       do { entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file)) } catch {
         readable = false
         problem = "History couldn’t be read. Delete All to reset it."
@@ -55,18 +64,37 @@ enum Retention: Int, CaseIterable {
     expire()
   }
 
-  func add(_ text: String, at now: Date = Date()) {
-    guard retention != .off && readable else { return }
+  @discardableResult func add(_ text: String, at now: Date = Date()) -> UUID? {
+    guard retention != .off, readable, !text.isEmpty else { return nil }
     expire(now)
-    save([Entry(id: UUID(), date: now, text: text)] + entries)
+    let id = UUID()
+    entries.insert(Entry(id: id, date: now, text: text), at: 0)
+    schedule()
+    let snapshot = entries
+    revision += 1
+    let token = revision
+    pending?.cancel()
+    onDisk = true
+    let job = DispatchWorkItem { [weak self, file] in
+      let success = Self.persist(snapshot, to: file)
+      DispatchQueue.main.async {
+        guard let self, self.revision == token else { return }
+        self.pending = nil
+        self.problem = success ? nil : "Couldn’t save history. New dictations are only in memory."
+      }
+    }
+    pending = job
+    writer.async(execute: job)
+    return id
   }
 
+  func flush() { writer.sync {} }
   func remove(_ id: UUID) { save(entries.filter { $0.id != id }) }
   func clear() { save([]) }
 
   func expire(_ now: Date = Date()) {
     if retention == .off {
-      clear()
+      if onDisk || !entries.isEmpty { clear() }
       return
     }
     if retention.rawValue > 0 {
@@ -83,7 +111,7 @@ enum Retention: Int, CaseIterable {
 
   private func schedule() {
     timer?.invalidate()
-    guard retention.rawValue > 0, let oldest = entries.map(\.date).min() else { return }
+    guard retention.rawValue > 0, let oldest = entries.lazy.map(\.date).min() else { return }
     let due = oldest.addingTimeInterval(Double(retention.rawValue) * 86400)
     let timer = Timer(fire: due, interval: 0, repeats: false) { [weak self] _ in
       Task { @MainActor in self?.expire() }
@@ -92,7 +120,25 @@ enum Retention: Int, CaseIterable {
     self.timer = timer
   }
 
+  // Expiration, Off and Delete All are barriers. Once they return, no earlier
+  // write can race them, and an error is immediately visible to the user.
   private func save(_ updated: [Entry]) {
+    revision += 1
+    pending?.cancel()
+    pending = nil
+    guard writer.sync(execute: { Self.persist(updated, to: file) }) else {
+      problem = "Couldn’t update history on disk. Check available space and try again."
+      return
+    }
+    onDisk = !updated.isEmpty
+    problem = nil
+    readable = true
+    entries = updated
+    didPrune?(updated)
+    schedule()
+  }
+
+  nonisolated private static func persist(_ updated: [Entry], to file: URL) -> Bool {
     do {
       if updated.isEmpty {
         if FileManager.default.fileExists(atPath: file.path) {
@@ -107,10 +153,7 @@ enum Retention: Int, CaseIterable {
         flags.isExcludedFromBackup = true
         try? location.setResourceValues(flags)
       }
-      problem = nil
-      readable = true
-      entries = updated
-      schedule()
-    } catch { problem = "Couldn’t update history on disk. Check available space and try again." }
+      return true
+    } catch { return false }
   }
 }

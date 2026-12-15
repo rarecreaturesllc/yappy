@@ -21,6 +21,7 @@ sips -s format tiff -z 32 32 .build/dog.png --out "$app/Contents/Resources/Dog.t
 cp -f "$bin" "$app/Contents/MacOS/yappy"
 cp -f Info.plist "$app/Contents/"
 cp -f .build/checkouts/FluidAudio/LICENSE "$app/Contents/Resources/FluidAudio-LICENSE.txt"
+cp -f ThirdParty/Handy-LICENSE.txt "$app/Contents/Resources/"
 mkdir -p "$app/Contents/Frameworks"
 framework="$app/Contents/Frameworks/Sparkle.framework"
 ditto --norsrc --noextattr "$(dirname "$bin")/Sparkle.framework" "$framework"
