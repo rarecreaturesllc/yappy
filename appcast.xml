@@ -6,6 +6,22 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.4.0</title>
+            <pubDate>Tue, 15 Dec 2026 12:54:11 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Faster repeat dictation and more reliable capture of short, quiet and stereo speech. Option–Space still toggles by default. Choose Auto to tap for continuous dictation or hold to finish on release.
+
+The live overlay now shows elapsed time. Search History and insert a transcript at your cursor without using the clipboard. Hide live text to reduce background work.
+
+If an app still shows the old name “yap”, reopen it. If needed, sign out of macOS and back in.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.0/yappy-0.4.0.zip" length="3906804" type="application/octet-stream" sparkle:edSignature="4mWJWllMIE9B/p5s+vNwPYMZzeSJbFuMkuQsUS7tdtCjJqaO9zn0xYMRIdYwrIOLsrhdc6P84LiJFv17ve+eDA=="/>
+        </item>
+        <item>
             <title>0.3.6</title>
             <description>First Apple-notarized yappy release. Includes direct insertion with smart spacing, faster dictation, and System, Light and Dark appearances. macOS may ask you to confirm microphone access again when switching from a local build.</description>
             <pubDate>Tue, 15 Dec 2026 11:25:30 -0700</pubDate>
