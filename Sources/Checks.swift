@@ -139,6 +139,9 @@ extension App {
       print("IMKServer failed to initialize")
       exit(1)
     }
+    verify(!YapHasComposition(NSRange(location: NSNotFound, length: NSNotFound)))
+    verify(!YapHasComposition(NSRange(location: 12, length: 0)))
+    verify(YapHasComposition(NSRange(location: 0, length: 3)))
     let editor = Editor(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
     let proxy = YapTestClient(editor)
     defer { withExtendedLifetime(proxy) {} }

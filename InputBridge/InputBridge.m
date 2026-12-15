@@ -11,13 +11,24 @@ IMKServer *YapStartServer(void) {
     } @catch (NSException *exception) { return nil; }
 }
 
+BOOL YapHasComposition(NSRange marked) {
+    // Remote AppKit clients may return {NSNotFound, NSNotFound}.
+    return marked.location != NSNotFound && marked.length > 0;
+}
+
+BOOL YapIsOwnClient(id obj) {
+    @try {
+        return [[(id<IMKTextInput>)obj bundleIdentifier] isEqualToString:NSBundle.mainBundle.bundleIdentifier];
+    } @catch (NSException *exception) { return YES; }
+}
+
 YapDelivery YapInsert(id obj, NSString *target, NSString *text) {
     id<IMKTextInput> client = obj;
     BOOL sent = NO;
     @try {
         if (!client || !text.length || !target.length ||
             ![[client bundleIdentifier] isEqualToString:target] ||
-            [client markedRange].length != 0) return YapDeliveryUnavailable;
+            YapHasComposition([client markedRange])) return YapDeliveryUnavailable;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
         return YapDeliverySent;

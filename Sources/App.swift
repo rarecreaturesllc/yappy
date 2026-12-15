@@ -216,7 +216,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    show()
+    if session.phase != .finishing { show() }
     return true
   }
 }

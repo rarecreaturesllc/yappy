@@ -22,7 +22,7 @@ On first launch, download Parakeet V3. Then use the dog in the menu bar to start
 
 1. **Tap Option–Space** and wait for the waveform. Grant microphone access the first time.
 2. Speak and press **Return**, **keypad Enter** or **Option–Space** to finish. Escape discards the recording. The overlay also has discard and finish buttons.
-3. With native input enabled, yap briefly selects its input source, sends the transcript to the active client, and attempts to restore your keyboard. If it cannot find a compatible client, it copies the text for manual recovery. Neither API guarantees the destination accepted the text. Check the result before sending.
+3. With native input enabled, yap briefly takes keyboard focus while it switches input sources. It returns focus to the destination, sends the transcript, and attempts to restore your keyboard. Wait for the overlay to finish before typing. If it cannot find a compatible client, it copies the text for manual recovery. Neither API guarantees the destination accepted the text. Check the result before sending.
 
 In Settings, enable **Hold Option–Space to talk** to finish on release instead. Menu bar dictation works in either mode. Sessions stop after five minutes. If another utility owns Option–Space, use the menu bar or free the shortcut and reopen yap. If a temporary shortcut is unavailable, use the overlay controls.
 
