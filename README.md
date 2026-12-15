@@ -6,7 +6,7 @@ On-device dictation for Apple silicon Macs running macOS 26 or later. Built in S
 
 ## Native insertion setup
 
-1. Extract the local build and put **yappy.app** in `~/Library/Input Methods/` before opening it. Keep only one copy running. This version uses a new input method bundle identifier and a separate sandbox, so earlier preferences, transcripts and models do not migrate automatically.
+1. [Download the latest signed and notarized ZIP](https://github.com/rarecreaturesllc/yappy/releases/latest) and extract it and put **yappy.app** in `~/Library/Input Methods/` before opening it. Keep only one copy running. This version uses a new input method bundle identifier and a separate sandbox, so earlier preferences, transcripts and models do not migrate automatically.
 2. Open **yappy → Insertion → Enable input source**. If needed, open System Settings → Keyboard → Text Input → Edit and add yappy. macOS may require a logout and login to discover a new input source.
 3. Leave your usual keyboard selected. Try an unsent draft in TextEdit first. Verify that the caret receives exactly one transcript, the clipboard stays intact, and the previous keyboard returns.
 
@@ -50,7 +50,7 @@ Settings also control the overlay, stop sound, login startup, opening the window
 
 ## Updates
 
-[Sparkle](https://sparkle-project.org/) checks the [update feed](https://raw.githubusercontent.com/rarecreaturesllc/yappy/main/appcast.xml) manually or automatically if enabled. The initial feed contains no release. The app checks the archive signature against its embedded Ed25519 public key before extraction. No private signing key is distributed.
+[Sparkle](https://sparkle-project.org/) checks the [update feed](https://raw.githubusercontent.com/rarecreaturesllc/yappy/main/appcast.xml) manually or automatically if enabled. Choose **Check for Updates…** in the dog menu to get the latest release. The app checks the archive signature against its embedded Ed25519 public key before extraction. No private signing key is distributed.
 
 To publish a future update, increment both versions in Info.plist, sign and notarize the distribution build, and upload its versioned ZIP to [GitHub Releases](https://github.com/rarecreaturesllc/yappy/releases). Use the Sparkle distribution’s `bin/generate_appcast` with `--account com.rarecreaturesllc.yap` and the release download URL prefix. Publish the generated appcast after verifying the enclosure URL, version, length and signature. Keep the private key in Keychain with a secure backup.
 
