@@ -6,6 +6,22 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.4.1</title>
+            <pubDate>Tue, 15 Dec 2026 14:11:18 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[yappy now requests exclusive use of Option–Space while it runs. If another launcher still opens, choose Shift–Option–Space or Control–Option–Space in Settings. Look for the dog and the yappy name on the recorder.
+
+Native insertion starts connecting as you finish speaking. If an editor was running during setup and won’t connect, save your draft, quit and reopen that app once, then click the field and choose Retry. You can also drag the pending words into the field. No new permissions are required.
+
+Choose Text Insertion → Try sample text to check a field without using your microphone or adding anything to History.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.1/yappy-0.4.1.zip" length="3954295" type="application/octet-stream" sparkle:edSignature="pyt6q6t1srWQrqU0MBnyDbx/qfE8Fr8CDZXkx+M11qZLSQgbieD93I9qEPYcVSCYBCefM9pr7YOlXIPYv+D4Cw=="/>
+        </item>
+        <item>
             <title>0.4.0</title>
             <pubDate>Tue, 15 Dec 2026 12:54:11 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
