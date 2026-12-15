@@ -6,6 +6,22 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.4.2</title>
+            <pubDate>Tue, 15 Dec 2026 14:26:17 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>0.4.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[See words sooner as you speak. yappy uses fast, on-device Apple previews and keeps your words on screen while Parakeet V3 finishes.
+
+After setup or an update, yappy refreshes its native input source and tries to reconnect to open editors automatically. If a field still doesn’t respond, click it and choose Retry. You can also drag the pending words into the field.
+
+No new permissions. Direct insertion keeps your clipboard untouched.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.2/yappy-0.4.2.zip" length="4053151" type="application/octet-stream" sparkle:edSignature="721HoJ3ALav3EhQXVgMpLzqpuuguX5qXN8KasVJ7olGxyztm3ElgbL0CRa/JkzKBRpe8pOtGyuv9H8UHLnboDg=="/>
+        </item>
+        <item>
             <title>0.4.1</title>
             <pubDate>Tue, 15 Dec 2026 14:11:18 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
