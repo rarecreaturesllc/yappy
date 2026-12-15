@@ -1,4 +1,6 @@
 import AVFoundation
+import InputBridge
+import InputMethodKit
 import Speech
 import SwiftUI
 
@@ -118,5 +120,58 @@ extension App {
     reloaded.add("ignored")
     precondition(reloaded.entries.isEmpty)
     print("Retention, restart and disk deletion checks passed")
+  }
+}
+
+private final class Editor: NSTextView {
+  @objc func bundleIdentifier() -> String { "test.editor" }
+}
+
+extension App {
+  func testInput() {
+    func verify(_ ok: Bool, line: Int = #line) {
+      guard ok else {
+        print("Input validation failed at line", line)
+        exit(4)
+      }
+    }
+    guard let server = YapStartServer(), NSClassFromString("YapController") != nil else {
+      print("IMKServer failed to initialize")
+      exit(1)
+    }
+    let editor = Editor(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+    let proxy = YapTestClient(editor)
+    defer { withExtendedLifetime(proxy) {} }
+    guard let controller = YapController(server: server, delegate: nil, client: proxy) else {
+      exit(2)
+    }
+    controller.activateServer(proxy)
+    verify(YapController.active === controller)
+    let before = NSPasteboard.general.changeCount
+    editor.string = "Hello world"
+    editor.setSelectedRange(NSRange(location: 6, length: 0))
+    verify(controller.insert("dear ", into: "test.editor") == .sent)
+    verify(editor.string == "Hello dear world")
+    editor.setSelectedRange(NSRange(location: 6, length: 4))
+    verify(controller.insert("🌍", into: "test.editor") == .sent)
+    verify(editor.string == "Hello 🌍 world")
+    verify(controller.insert("oops", into: "wrong.app") == .unavailable)
+    verify(editor.string == "Hello 🌍 world")
+    for i in 0..<100 {
+      let phrase = "Line \(i) — café"
+      editor.string = "a b"
+      editor.setSelectedRange(NSRange(location: 1, length: 1))
+      verify(controller.insert(phrase, into: "test.editor") == .sent)
+      verify(editor.string == "a" + phrase + "b")
+    }
+    editor.setMarkedText(
+      "ongoing", selectedRange: NSRange(location: 0, length: 1),
+      replacementRange: NSRange(location: 0, length: 1))
+    verify(controller.insert("oops", into: "test.editor") == .unavailable)
+    verify(NSPasteboard.general.changeCount == before)
+    controller.deactivateServer(proxy)
+    verify(YapController.active == nil)
+    verify(controller.insert("oops", into: "test.editor") == .unavailable)
+    print("IMK server, controller, caret, replacement, Unicode, target and clipboard checks passed")
   }
 }

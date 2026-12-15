@@ -79,6 +79,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
   }
 
   func cancel() {
+    Insertion.shared.reset()
     generation += 1
     releaseWhenIdle()
     operation?.cancel()
@@ -180,6 +181,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
   private func finish() {
     guard let capture = current, let reader, phase == .listening else { return }
     let token = generation
+    Insertion.shared.captureTarget()
     phase = .finishing
     deadline?.cancel()
     capture.stop()
@@ -214,9 +216,15 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
         deadline?.cancel()
         current = nil
         self.reader = nil
-        let board = NSPasteboard.general
-        board.prepareForNewContents(with: .currentHostOnly)
-        guard board.setString(text, forType: .string) else { throw CopyError() }
+        let outcome = try await Insertion.shared.deliver(text)
+        guard token == generation else { return }
+        let fallback = notice.isEmpty ? "" : " · Apple Speech"
+        switch outcome {
+        case .inserted: notice = "Sent to cursor" + fallback
+        case .pasted: notice = "Paste requested · ⌘V if needed"
+        case .copied: notice = "Copied · ⌘V to paste" + fallback
+        case .uncertain: notice = "Check your text · delivery uncertain"
+        }
         preview = ""
         phase = .copied
         try await Task.sleep(for: .seconds(2))

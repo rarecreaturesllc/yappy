@@ -1,5 +1,6 @@
 import AVFoundation
 import Carbon.HIToolbox
+import InputBridge
 import Sparkle
 import Speech
 import SwiftUI
@@ -51,6 +52,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       }
       return
     }
+    if CommandLine.arguments.contains("--check-input") {
+      YapCheck { self.testInput() }
+      exit(0)
+    }
+    Insertion.shared.start()
     _ = updates
     session.history = history
     session.showSetup = { [weak self] in self?.show() }
@@ -162,12 +168,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       row.target = self
     }
     if session.phase == .listening || !session.busy {
-      add(session.phase == .listening ? "Stop and copy" : "Start dictation", #selector(toggle))
+      add(session.phase == .listening ? "Finish dictation" : "Start dictation", #selector(toggle))
     }
     if session.busy {
       add(session.phase == .loading ? "Cancel download" : "Discard", #selector(discard))
     }
     menu.addItem(.separator())
+    add("Text Insertion…", #selector(insertion))
     add("History…", #selector(recent))
     add("Settings…", #selector(settings), ",")
     add("Check for Updates…", #selector(check))
@@ -178,6 +185,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc func wake() { history.expire() }
   @objc func check() { updates.checkForUpdates(nil) }
+  @objc func insertion() { open(.insertion) }
   @objc func recent() { open(.history) }
   @objc func settings() { open(.settings) }
   @objc func show() { open(.home) }

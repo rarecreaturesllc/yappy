@@ -4,11 +4,13 @@ import SwiftUI
 
 enum Page: String, CaseIterable {
   case home = "Dictation"
+  case insertion = "Insertion"
   case history = "History"
   case settings = "Settings"
   var icon: String {
     switch self {
     case .home: "waveform"
+    case .insertion: "character.cursor.ibeam"
     case .history: "clock.arrow.circlepath"
     case .settings: "slider.horizontal.3"
     }
@@ -54,13 +56,14 @@ struct Dashboard: View {
         }.buttonStyle(.plain)
         Text(
           "Version "
-            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0")
+            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0")
         ).font(.caption).foregroundStyle(.secondary)
       }.padding(.horizontal, 14).padding(.top, 48).padding(.bottom, 23).frame(width: 177)
         .background(Color(red: 0.94, green: 0.93, blue: 0.97))
       Group {
         switch navigation.page {
         case .home: Home(session: session)
+        case .insertion: InsertionPage()
         case .history: HistoryPage(history: history)
         case .settings: Preferences(updates: updates)
         }
@@ -231,5 +234,99 @@ struct HistoryPage: View {
         }
       }
     }.padding(.horizontal, 28).onAppear { history.expire() }
+  }
+}
+
+struct InsertionPage: View {
+  @State private var ready = false
+  @State private var tip = ""
+  @State private var allowed: [String] = []
+  @State private var names: [String: String] = [:]
+  var body: some View {
+    VStack(alignment: .leading, spacing: 15) {
+      heading("Text insertion")
+      VStack(alignment: .leading, spacing: 10) {
+        Label(
+          ready ? "Native input enabled" : "Enable native input",
+          systemImage: ready ? "checkmark.circle.fill" : "keyboard"
+        )
+        .font(.system(size: 17, weight: .bold, design: .rounded))
+        Text(
+          ready
+            ? "Finish with Return or Option–Space. yap briefly switches input sources to insert at your cursor, then restores your keyboard."
+            : "Place yap.app in ~/Library/Input Methods, reopen it and enable the input source. Native insertion leaves your clipboard alone."
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        if !ready {
+          HStack {
+            Button("Enable input source") {
+              tip = Insertion.shared.enable()
+              refresh()
+            }.buttonStyle(.plain).fontWeight(.semibold).padding(.horizontal, 12).padding(
+              .vertical, 7
+            ).background(.white, in: Capsule())
+            Button("Keyboard settings") { openSettings("com.apple.Keyboard-Settings.extension") }
+              .buttonStyle(.plain).foregroundStyle(Color.indigo).fontWeight(.medium)
+          }
+        }
+        if !tip.isEmpty && !ready {
+          Text(tip).font(.caption).fixedSize(horizontal: false, vertical: true)
+        }
+      }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(
+        lilac.opacity(0.32), in: RoundedRectangle(cornerRadius: 15))
+      if #available(macOS 27.3, *) {
+        Text("Per-app paste").font(.system(size: 17, weight: .bold, design: .rounded))
+        Text(
+          "Only add an app if native input fails there. yap will use the clipboard and send ⌘V to that app instead. In Privacy & Security, choose only that app for System & App Protection Override."
+        ).fixedSize(horizontal: false, vertical: true)
+        HStack {
+          Menu("Add open app…") {
+            ForEach(names.keys.sorted().filter { !allowed.contains($0) }, id: \.self) { id in
+              Button(names[id] ?? id) {
+                allowed.append(id)
+                save()
+              }
+            }
+          }.frame(width: 155)
+          Button("Privacy & Security") {
+            openSettings("com.apple.settings.PrivacySecurity.extension")
+          }.buttonStyle(.plain).foregroundStyle(Color.indigo).fontWeight(.medium)
+        }
+        ScrollView {
+          VStack(spacing: 8) {
+            ForEach(allowed, id: \.self) { id in
+              HStack {
+                Text(names[id] ?? id)
+                Spacer()
+                Button("Remove") {
+                  allowed.removeAll { $0 == id }
+                  save()
+                }
+              }
+            }
+          }
+        }
+      }
+      Spacer(minLength: 0)
+    }.padding(.horizontal, 28).padding(.bottom, 15)
+      .onAppear { refresh() }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+      ) { _ in refresh() }
+  }
+
+  func refresh() {
+    ready = Insertion.shared.ready
+    allowed = UserDefaults.standard.stringArray(forKey: PasteTargets.key) ?? []
+    names = [:]
+    for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+      if let id = app.bundleIdentifier, id != Insertion.identifier {
+        names[id] = app.localizedName ?? id
+      }
+    }
+  }
+  func save() { UserDefaults.standard.set(allowed, forKey: PasteTargets.key) }
+  func openSettings(_ pane: String) {
+    if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
   }
 }

@@ -2,21 +2,31 @@
 
 On-device dictation for Apple silicon Macs running macOS 26 or later. Built in Swift with a menu bar control and a live transcript that floats over your work.
 
-<p align="center"><img src="docs/yap.png" width="560" alt="yap’s lilac dog mascot, Option–Space shortcut, Parakeet V3 switch and Start dictation button"></p>
+<p align="center"><img src="docs/yap.png" width="560" alt="yap’s lilac dog mascot, Option–Space shortcut, insertion preferences and Start dictation button"></p>
+
+## Native insertion setup
+
+1. Extract the local build and put **yap.app** in `~/Library/Input Methods/` before opening it. Keep only one copy running. This version uses a new input method bundle identifier and a separate sandbox, so earlier preferences, transcripts and models do not migrate automatically.
+2. Open **yap → Insertion → Enable input source**. If needed, open System Settings → Keyboard → Text Input → Edit and add yap. macOS may require a logout and login to discover a new input source.
+3. Leave your usual keyboard selected. Try an unsent draft in TextEdit first. Verify that the caret receives exactly one transcript, the clipboard stays intact, and the previous keyboard returns.
+
+<p align="center"><img src="docs/insertion.png" width="560" alt="Native input source setup and optional per-app paste"></p>
+
+Native delivery uses InputMethodKit without requesting Accessibility, Input Monitoring or System & App Protection Override. Enabling a keyboard input source is still an explicit trust decision. The controller requests no ordinary key events. It inserts only when its client identifies the expected destination app. The destination is captured when you finish speaking. Moving within the same app can change which field receives the result.
+
+If a particular app ignores native insertion, add it in **Insertion → Per-app paste** on macOS 27.3 or later. For that app only, yap will skip native delivery, copy the transcript and send a targeted ⌘V. This requires separate macOS authorization. In Privacy & Security → System & App Protection Override, choose only the intended destination apps. If macOS offers only full control, decline it. The list in yap does not grant or revoke macOS permissions. Remove an app from both lists to turn off its fallback and revoke access.
 
 ## Dictate
 
 On first launch, download Parakeet V3. Then use the dog in the menu bar to start dictation, open History or Settings, check for updates, or quit.
 
 1. **Tap Option–Space** and wait for the waveform. Grant microphone access the first time.
-2. Speak and press **Return**, **keypad Enter** or **Option–Space** to finish and copy. Escape discards the recording. The overlay also has discard and finish buttons.
-3. Press **⌘V** to insert the result. yap never simulates keystrokes or sends a message for you.
+2. Speak and press **Return**, **keypad Enter** or **Option–Space** to finish. Escape discards the recording. The overlay also has discard and finish buttons.
+3. With native input enabled, yap briefly selects its input source, sends the transcript to the active client, and attempts to restore your keyboard. If it cannot find a compatible client, it copies the text for manual recovery. Neither API guarantees the destination accepted the text. Check the result before sending.
 
 In Settings, enable **Hold Option–Space to talk** to finish on release instead. Menu bar dictation works in either mode. Sessions stop after five minutes. If another utility owns Option–Space, use the menu bar or free the shortcut and reopen yap. If a temporary shortcut is unavailable, use the overlay controls.
 
 <p align="center"><img src="docs/live.png" width="390" alt="A live transcript with a waveform, discard button and finish button"></p>
-
-If another utility owns Option–Space, use the menu bar to start dictation or free the shortcut and reopen yap.
 
 ## History and settings
 
@@ -32,7 +42,7 @@ Settings also control the overlay, stop sound, filler removal, trailing space, l
 
 - Apple SpeechAnalyzer provides a live US English preview. macOS may download speech assets on first use. Parakeet V3 runs locally for the final transcript using [FluidAudio](https://github.com/FluidInference/FluidAudio). If the second pass fails, yap falls back to Apple’s transcript.
 - The app uses a microphone permission prompt. The sandbox permits network access for model downloads from Hugging Face and Sparkle update checks on GitHub. No account, cloud transcription, keyboard monitoring or Accessibility access is required.
-- Successful dictation replaces the local clipboard and requests local-only pasteboard handling. Clipboard managers may retain copied text.
+- Only clipboard delivery and manual copying replace the clipboard. Both request local-only pasteboard handling. Clipboard managers may retain copied text.
 
 ## Updates
 
@@ -54,7 +64,7 @@ The script generates the app icon and previews, signs the sandboxed app ad hoc, 
 
 ## Verify
 
-`./check.sh` builds the app and runs a synthetic multi-sentence recording through the same resampler, speech analyzer and transcript assembly used for live dictation. It checks partial results, duplicate phrases after pauses, gesture handling, filler cleanup, history retention across restarts and deletion from disk. It requires the Samantha system voice and does not use a microphone.
+`./check.sh` builds the app and runs a synthetic multi-sentence recording through the same resampler, speech analyzer and transcript assembly used for live dictation. It checks partial results, duplicate phrases after pauses, gesture handling, filler cleanup, history retention across restarts and deletion from disk. It also runs the sandboxed bundle against an in-process AppKit editor over an anonymous proxy. This covers controller activation, selection replacement, repeated Unicode inserts, active composition rejection, target mismatch and clipboard preservation. It requires the Samantha system voice and does not use a microphone. It does not install or enable the input source, test real source switching, authorize paste, or verify live cross-app delivery.
 
 For a device check, test both shortcut gestures in a text editor, confirm the cursor stays in place, then paste. Test discard with a known clipboard value, disconnect the microphone mid-session, and try Parakeet offline after setup. Test Return and Escape in a draft document before using them in chat.
 

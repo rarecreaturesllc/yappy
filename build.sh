@@ -17,6 +17,7 @@ for size in 16 32 128 256 512; do
     done
 done
 iconutil -c icns .build/yap.iconset -o "$app/Contents/Resources/yap.icns"
+sips -s format tiff -z 32 32 .build/dog.png --out "$app/Contents/Resources/Dog.tiff" >/dev/null
 cp -f "$bin" "$app/Contents/MacOS/yap"
 cp -f Info.plist "$app/Contents/"
 cp -f .build/checkouts/FluidAudio/LICENSE "$app/Contents/Resources/FluidAudio-LICENSE.txt"

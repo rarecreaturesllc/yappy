@@ -120,7 +120,7 @@ struct Home: View {
         }.padding(.top, 6)
       }.frame(height: 232).clipped()
       VStack(spacing: 19) {
-        Text("Speak anywhere. Paste with ⌘V.").font(
+        Text("Speak right where you type.").font(
           .system(size: 21, weight: .bold, design: .rounded))
         HStack(spacing: 6) {
           Cap("⌥ Option")
@@ -161,7 +161,7 @@ struct Home: View {
               ? "Cancel download · \(session.progress)%"
               : !session.prepared
                 ? "Download Parakeet V3"
-                : session.phase == .listening ? "Stop & copy" : "Start dictation",
+                : session.phase == .listening ? "Finish dictation" : "Start dictation",
             systemImage: session.phase == .loading
               ? "xmark.circle"
               : !session.prepared
@@ -211,11 +211,11 @@ struct Overlay: View {
             session.toggle()
           } label: {
             Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(lilac)
-          }.help("Stop and copy").accessibilityLabel("Stop and copy")
+          }.help("Finish dictation").accessibilityLabel("Finish dictation")
         case .copied:
           Image(systemName: "checkmark.circle.fill").foregroundStyle(lilac)
           Text(
-            session.notice.isEmpty ? "Copied   ·   ⌘V to paste" : "Copied via Apple Speech   ·   ⌘V"
+            session.notice
           )
         case .error:
           Text(session.notice).lineLimit(4).fixedSize(horizontal: false, vertical: true)
