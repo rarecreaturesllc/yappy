@@ -46,16 +46,16 @@ Settings also control the overlay, stop sound, filler removal, trailing space, l
 
 ## Updates
 
-[Sparkle](https://sparkle-project.org/) checks the [update feed](appcast.xml) manually or automatically if enabled. The initial feed contains no release. The app checks the archive signature against its embedded Ed25519 public key before extraction. No private signing key is distributed.
+[Sparkle](https://sparkle-project.org/) checks the [update feed](https://raw.githubusercontent.com/rarecreaturesllc/yappy/main/appcast.xml) manually or automatically if enabled. The initial feed contains no release. The app checks the archive signature against its embedded Ed25519 public key before extraction. No private signing key is distributed.
 
-To publish a future update, increment both versions in Info.plist, sign and notarize the distribution build, and upload its versioned ZIP to GitHub Releases. Use the Sparkle distribution’s `bin/generate_appcast` with `--account com.rarecreaturesllc.yap` and the release download URL prefix. Publish the generated appcast after verifying the enclosure URL, version, length and signature. Keep the private key in Keychain with a secure backup.
+To publish a future update, increment both versions in Info.plist, sign and notarize the distribution build, and upload its versioned ZIP to [GitHub Releases](https://github.com/rarecreaturesllc/yappy/releases). Use the Sparkle distribution’s `bin/generate_appcast` with `--account com.rarecreaturesllc.yap` and the release download URL prefix. Publish the generated appcast after verifying the enclosure URL, version, length and signature. Keep the private key in Keychain with a secure backup.
 
 ## Build locally
 
 Use Xcode 26 or later with Swift 6.2 or newer and a macOS 26+ SDK. Run from a logged-in graphical session. Swift Package Manager fetches the pinned dependency on the first build.
 
 ```sh
-git clone https://github.com/rarecreaturesllc/yap.git yappy
+git clone https://github.com/rarecreaturesllc/yappy.git
 cd yappy
 ./build.sh
 ```

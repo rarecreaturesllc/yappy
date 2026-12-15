@@ -13,7 +13,7 @@
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>yappy uses your microphone while you dictate. Speech is transcribed on your Mac.</string>
-    <key>SUFeedURL</key><string>https://raw.githubusercontent.com/rarecreaturesllc/yap/main/appcast.xml</string>
+    <key>SUFeedURL</key><string>https://raw.githubusercontent.com/rarecreaturesllc/yappy/main/appcast.xml</string>
     <key>SUPublicEDKey</key><string>2rcCD1B4QmMrmC5+o2a/sNg5RfRwxhAEB7JF2W1K+FA=</string>
     <key>SUVerifyUpdateBeforeExtraction</key><true/>
     <key>SUEnableInstallerLauncherService</key><true/>
