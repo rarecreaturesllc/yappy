@@ -2,7 +2,8 @@
 #import <InputMethodKit/InputMethodKit.h>
 
 typedef NS_ENUM(NSInteger, YapDelivery) {
-    YapDeliveryUnavailable, YapDeliverySent, YapDeliveryUncertain, YapDeliveryBlocked
+    YapDeliveryUnavailable, YapDeliverySent, YapDeliveryUncertain, YapDeliveryBlocked,
+    YapDeliveryNoCaret, YapDeliveryComposing
 };
 
 IMKServer * _Nullable YapStartServer(void);

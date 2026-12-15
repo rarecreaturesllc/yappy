@@ -36,7 +36,8 @@ struct Dashboard: View {
         case .home: Home(session: session)
         case .insertion: InsertionPage(session: session)
         case .history: HistoryPage(history: history, session: session)
-        case .settings: Preferences(updates: updates) { navigation.page = .history }
+        case .settings:
+          Preferences(session: session, updates: updates) { navigation.page = .history }
         }
       }.frame(width: 430, height: 590).clipped()
     }.foregroundStyle(scheme.text).background(scheme.canvas).tint(scheme.accent)
@@ -132,6 +133,36 @@ struct Segments<Value: Hashable, Content: View>: View {
   }
 }
 
+struct ShortcutPicker: View {
+  @Environment(\.colorScheme) private var scheme
+  @ObservedObject var session: Session
+
+  var body: some View {
+    HStack(spacing: 7) {
+      ForEach(DictationShortcut.allCases, id: \.self) { shortcut in
+        let selected = session.shortcut && shortcut == session.binding
+        Button {
+          session.chooseShortcut(shortcut)
+        } label: {
+          Text(shortcut.label).font(.system(size: 13, weight: .semibold, design: .rounded))
+            .frame(maxWidth: .infinity).frame(height: 31)
+            .foregroundStyle(selected ? scheme.onAccent : scheme.text)
+            .background(
+              selected ? scheme.accent : scheme.raised, in: RoundedRectangle(cornerRadius: 9)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(scheme.hairline))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressable()).help(shortcut.spokenName)
+        .accessibilityLabel(shortcut.spokenName)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+      }
+    }
+    .disabled(session.busy)
+    .accessibilityElement(children: .contain).accessibilityLabel("Dictation shortcut")
+  }
+}
+
 private struct Setting: View {
   @Environment(\.colorScheme) private var scheme
   let title: String
@@ -178,15 +209,16 @@ extension GestureState.Mode {
 
   fileprivate var hint: String {
     switch self {
-    case .toggle: "Tap to start. Tap again or press Return to insert."
+    case .toggle: "Press once to start. Press again or use Return to insert."
     case .hold: "Hold while you speak. Release to insert."
-    case .auto: "Tap to toggle or hold and release to insert."
+    case .auto: "Press once to toggle or hold and release to insert."
     }
   }
 }
 
 private struct Preferences: View {
   @Environment(\.colorScheme) private var scheme
+  @ObservedObject var session: Session
   let updates: SPUStandardUpdaterController?
   let openHistory: () -> Void
   @AppStorage("appearance") private var appearance = Appearance.system
@@ -215,7 +247,8 @@ private struct Preferences: View {
       ) { option in
         Label(option.rawValue.capitalized, systemImage: option.icon)
       }
-      section("Option–Space")
+      section("Dictation shortcut")
+      ShortcutPicker(session: session).padding(.bottom, 8)
       Segments(
         options: [.toggle, .hold, .auto], selected: mode,
         choose: { option in
@@ -225,7 +258,11 @@ private struct Preferences: View {
       ) { option in
         Text(option.title).help(option.hint)
       }
-      Text(mode.hint).foregroundStyle(scheme.detail).padding(.top, 7).padding(.bottom, 8)
+      .disabled(session.busy)
+      .accessibilityElement(children: .contain).accessibilityLabel("Shortcut behavior")
+      Text(session.shortcutIssue ?? mode.hint)
+        .foregroundStyle(session.shortcutIssue == nil ? scheme.detail : scheme.critical)
+        .fixedSize(horizontal: false, vertical: true).padding(.top, 7).padding(.bottom, 6)
       Setting("Play sound on stop", symbol: "speaker.wave.2", $sounds)
       Setting("Hide live text", symbol: "text.bubble", $compact)
         .help("Skip live transcription and show only the timer and waveform while you speak.")
@@ -254,7 +291,7 @@ private struct Preferences: View {
         }
       }
       .buttonStyle(Pressable()).fontWeight(.semibold)
-      .foregroundStyle(scheme.highlight).padding(.bottom, 23)
+      .foregroundStyle(scheme.highlight).padding(.bottom, 18)
     }
     .padding(.horizontal, 28)
     .onAppear { refresh() }
@@ -293,7 +330,7 @@ private struct Preferences: View {
       Text(name.uppercased()).font(.system(size: 11, weight: .bold))
         .tracking(1).foregroundStyle(scheme.detail).accessibilityAddTraits(.isHeader)
       Rectangle().fill(scheme.hairline).frame(height: 1)
-    }.padding(.top, 18).padding(.bottom, 7)
+    }.padding(.top, 14).padding(.bottom, 7)
   }
 }
 
@@ -319,15 +356,20 @@ private struct InsertionPage: View {
     VStack(alignment: .leading, spacing: 19) {
       VStack(alignment: .leading, spacing: 10) {
         Label(
-          session.inputReady ? "Native input is ready" : "Enable native input",
+          session.inputReady ? "Input source enabled" : "Enable native input",
           systemImage: session.inputReady ? "checkmark.circle.fill" : "keyboard"
         ).font(.system(size: 17, weight: .bold, design: .rounded))
         if session.inputReady {
-          Text("Keep your usual keyboard selected. yappy switches back after inserting your words.")
-          Text(
-            "Still seeing “yap”? Reopen your editor. If the old name remains, log out and back in."
-          )
-          .font(.callout).foregroundStyle(scheme.detail)
+          Text("Keep your usual keyboard selected. Test a field without using the microphone.")
+          Button {
+            session.stageSample()
+          } label: {
+            Label("Try sample text", systemImage: "character.cursor.ibeam")
+              .fontWeight(.semibold).foregroundStyle(scheme.onAccent)
+              .padding(.horizontal, 15).frame(height: 32)
+              .background(scheme.accent, in: Capsule()).contentShape(Capsule())
+          }.buttonStyle(Pressable()).disabled(session.busy || session.phase == .retry)
+            .help("Choose a text field and insert “Hello from yappy.”")
         } else {
           Text(
             "Open yappy.app from ~/Library/Input Methods, then allow macOS to enable the yappy input source."
@@ -352,9 +394,9 @@ private struct InsertionPage: View {
           "yappy ignores ordinary keystrokes and leaves your clipboard alone. It works without Accessibility or Input Monitoring access."
       )
       detail(
-        "If a field doesn’t accept text", symbol: "arrow.clockwise",
+        "If your text doesn’t appear", symbol: "arrow.clockwise",
         text:
-          "Check for the transcript first. If it’s missing, click an editable field and choose Retry in the overlay."
+          "If an app was open during setup, quit and reopen that app once. Click the text field and choose Retry, or drag your words into the field."
       )
       detail(
         "Show just the dog in the menu bar", symbol: "menubar.rectangle",

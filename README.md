@@ -13,7 +13,9 @@
 3. Leave your usual keyboard selected. Click a text field in an unsent draft, press **⌥ Space**, allow microphone access on first use, and speak when the waveform appears.
 4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. The dog in the menu bar also starts and finishes dictation.
 
-If another utility owns ⌥ Space, quit that utility or change its shortcut, then retry the shortcut in yappy. If a temporary key is unavailable, use the overlay controls.
+The small recorder with the dog, **yappy**, a timer and a waveform is yappy. Speak while it’s visible. The checkmark finishes dictation and the × discards it. Return finishes dictation only while the recorder is listening. Pressing Return again in a chat app can send the message.
+
+If another window opens with ⌥ Space, choose **Settings → Dictation shortcut** and try **⇧⌥ Space** or **⌃⌥ Space**. You can also use the dog menu to start dictation. A failed shortcut change leaves your previous working shortcut in place. If a temporary key is unavailable, use the overlay controls.
 
 <p align="center"><img src="docs/live.png" width="396" alt="Live speech preview, elapsed time, waveform, discard and insert buttons"></p>
 
@@ -21,8 +23,8 @@ If another utility owns ⌥ Space, quit that utility or change its shortcut, the
 
 | Setting | How it works |
 | --- | --- |
-| Toggle (default) | Tap to start, then tap again or press Return to insert. |
-| Hold | Hold ⌥ Space while speaking. Release to insert. |
+| Toggle (default) | Press the shortcut to start. Press it again or press Return to insert. |
+| Hold | Hold the shortcut while speaking. Release to insert. |
 | Auto | Tap for Toggle or hold for at least 300 ms for Hold. |
 
 A new press during a short final transcription can start the next dictation once the previous one lands. Wait for the waveform before speaking again. Escape cancels a queued start. Recording stops at five minutes.
@@ -31,13 +33,18 @@ A new press during a short final transcription can start the next dictation once
 
 ## How text reaches the cursor
 
+To try a field without speaking, choose the dog menu → **Text Insertion… → Try sample text**. Click the field and press **Insert** on the yappy panel. This uses the same native delivery as dictation and leaves History untouched.
+
 yappy uses [Apple InputMethodKit](https://developer.apple.com/documentation/inputmethodkit). It registers specific hotkeys and requests no ordinary key events from the input controller. Direct insertion requires trusting yappy as an input source. macOS warns that input sources can access typed text while selected. yappy does not require root access, Accessibility, Input Monitoring, Automation or System & App Protection Override.
 
-When you finish speaking, yappy remembers the foreground app. It briefly selects its input source, verifies the client, inserts once and restores your keyboard. For consecutive dictations it can reuse a confirmed connection in the same foreground app. Some editors need a brief focus change to connect. Switching apps during recognition cancels delivery to the former app. Moving within one app can change the destination field.
+While yappy runs, it requests exclusive use of its selected system shortcut so other apps registered for the same hotkey don’t also open. Choosing a different shortcut or quitting yappy releases it. No other app’s settings change.
+
+When you finish speaking, yappy remembers the foreground app. For a new connection it briefly selects its input source while recognition finishes. A slow transcription releases that early selection after a quarter of a second. To insert, yappy verifies the client, inserts once and restores your keyboard. Consecutive dictations can reuse a confirmed connection in the same foreground app. Some editors need a brief focus change to connect. Switching apps during recognition cancels delivery to the former app. Moving within one app can change the destination field.
 
 yappy asks the editor for the character just before an empty selection. It adds a separating space when needed, skips existing whitespace and opening punctuation, and leaves selection replacements intact. If the editor omits context, the transcript goes in as received. The separator is never added to History. The model may add punctuation or mishear words. yappy applies no filler-word filter or rewriting.
 
-- **No text appeared** — Click in an editable field and choose **Retry**. Check the field first if delivery was uncertain. Some custom controls, protected fields and active input compositions cannot accept native insertion. yappy does not simulate typing or paste.
+- **ChatGPT or another editor doesn’t connect** — Save any drafts. If the app was running during setup, quit it completely with ⌘Q and reopen it once. Click in the message box and choose **Retry** on the yappy panel. Closing only the window can leave the app running.
+- **No text appeared** — Check the field first if delivery was uncertain. Some custom controls, protected fields and active input compositions cannot accept native insertion. For a regular field you can also drag your words from the six dots on the panel into the editor. Dismiss the panel after a successful drop. yappy does not simulate typing or paste.
 - **An editor still refers to “yap”** — Keep the current filename and reopen the editor. On older installations macOS can retain the old input source location. Sign out of macOS and back in if reopening is insufficient.
 - **Only want the dog in the menu bar?** In System Settings → Keyboard → Text Input → Edit, turn off **Show Input menu in menu bar**. This hides the macOS keyboard menu for all input sources. It leaves yappy’s dog menu available.
 

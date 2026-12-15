@@ -22,6 +22,8 @@ Use local, disposable drafts in TextEdit, Safari and Firefox. Start with a known
 4. Try Toggle, Hold and Auto. Test short taps, long presses, repeated key-down, Escape during processing and rapid starts. Confirm the microphone stops, the original layout returns and the clipboard remains unchanged.
 5. Test a very quiet phrase, a single short word, multiple pauses, a disconnected microphone and offline recognition after initial setup. Check compact mode independently.
 6. Search a transcript, stage it for insertion and clear History. The pending copy should go away. Restart and confirm that the removed entries stay gone.
+7. Test a disposable unsent draft in the ChatGPT Mac app. Compare a process left open during installation with a fresh launch. Check that only the branded yappy recorder opens. Finish with ⌥ Space first, then test Return while the recorder is listening. Check for one insertion per phrase and no chat submission. If the editor never connects, check the recovery message, quit and reopen the editor, then refocus and retry the pending transcript.
+8. Switch among all three shortcut choices. Check that the dog menu and home keycaps follow the active choice, even after a relaunch. With a second test process holding an exclusive shortcut, a failed change must preserve the previous working shortcut. For a recovery test, drag a pending phrase into a disposable draft and dismiss it. The general clipboard should stay the same.
 
 ## Build and publish
 

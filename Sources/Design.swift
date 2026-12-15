@@ -296,23 +296,27 @@ struct Home: View {
   }
 
   private var shortcutConflict: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 13) {
       Label(
-        shortcutRetried ? "Option–Space is still unavailable" : "Option–Space is unavailable",
+        shortcutRetried ? "Shortcut still unavailable" : "Shortcut unavailable",
         systemImage: "keyboard"
       )
       .font(.system(size: 17, weight: .bold, design: .rounded))
       Text(
-        "Quit any other app using this shortcut, then try again. You can still start dictation from the dog in the menu bar and finish with Return."
+        session.shortcutIssue
+          ?? "Choose another shortcut or quit the app using \(session.binding.spokenName) and try again."
       )
-      .lineSpacing(2).foregroundStyle(scheme.detail)
+      .lineSpacing(2).foregroundStyle(scheme.detail).fixedSize(horizontal: false, vertical: true)
+      ShortcutPicker(session: session)
       Button {
         session.retryShortcut()
         shortcutRetried = !session.shortcut
       } label: {
-        Label("Try shortcut again", systemImage: "arrow.clockwise").fontWeight(.semibold)
-          .foregroundStyle(scheme.highlight).padding(.vertical, 4)
-      }.buttonStyle(Pressable())
+        Label("Retry \(session.binding.spokenName)", systemImage: "arrow.clockwise").fontWeight(
+          .semibold
+        )
+        .foregroundStyle(scheme.highlight).padding(.vertical, 4)
+      }.buttonStyle(Pressable()).disabled(session.busy)
     }
   }
 
@@ -322,11 +326,10 @@ struct Home: View {
         .font(.system(size: 14, weight: .medium)).foregroundStyle(scheme.detail)
         .padding(.bottom, 10)
       shortcut(
-        auto ? "Tap or hold to talk" : (hold ? "Hold to talk" : "Start talking"),
+        auto ? "Press or hold to talk" : (hold ? "Hold to talk" : "Start talking"),
         symbol: "mic"
       ) {
-        Cap("⌥ Option")
-        Cap("Space")
+        dictationKeys(expanded: true)
       }
       Divider()
       shortcut("Insert text", symbol: "character.cursor.ibeam") {
@@ -336,8 +339,7 @@ struct Home: View {
         } else {
           Cap("Return ↩").help("Return or keypad Enter")
           Text("or").foregroundStyle(scheme.detail)
-          Cap("⌥")
-          Cap("Space")
+          dictationKeys(expanded: false)
         }
       }
       Divider()
@@ -347,6 +349,16 @@ struct Home: View {
           .foregroundStyle(scheme.detail).padding(.top, 4)
       }
     }
+  }
+
+  private func dictationKeys(expanded: Bool) -> some View {
+    let shortcut = session.binding
+    return HStack(spacing: 6) {
+      Cap(expanded && shortcut == .optionSpace ? "⌥ Option" : shortcut.modifiersLabel)
+      Cap("Space")
+    }
+    .accessibilityElement(children: .ignore).accessibilityLabel(shortcut.spokenName)
+    .help(shortcut.spokenName)
   }
 
   private func shortcut<Keys: View>(_ label: String, symbol: String, @ViewBuilder keys: () -> Keys)
@@ -423,6 +435,15 @@ private struct Waveform: View {
   }
 }
 
+private struct RecorderBrand: View {
+  var body: some View {
+    HStack(spacing: 4) {
+      Pup().frame(width: 28, height: 28).background(lilac, in: Circle())
+      Text("yappy").font(.system(size: 16, weight: .black, design: .rounded)).tracking(-0.5)
+    }.fixedSize()
+  }
+}
+
 struct Overlay: View {
   @Environment(\.colorScheme) private var scheme
   @AppStorage("compact") private var compact = false
@@ -445,13 +466,14 @@ struct Overlay: View {
         Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
       case .preparing, .finishing:
         HStack(spacing: 10) {
+          RecorderBrand()
           ProgressView().controlSize(.small)
           Text(
             session.phase == .preparing
               ? "Getting ready…"
-              : (session.queued ? "Finishing · Next dictation queued" : "Finishing…"))
+              : (session.queued ? "Next dictation queued" : "Finishing…"))
           dismiss("Cancel")
-        }.padding(.leading, 17).padding(.trailing, 8).padding(.vertical, 8)
+        }.padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 8)
       }
     }
     .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -483,17 +505,18 @@ struct Overlay: View {
       }
       if !top { controls }
     }
-    .padding(8).frame(width: expanded ? 390 : 266)
+    .padding(8).frame(width: expanded ? 390 : 326)
   }
 
   private var controls: some View {
-    HStack(spacing: 11) {
+    HStack(spacing: 9) {
       dismiss("Discard recording")
+      RecorderBrand()
+      Waveform(meter: session.meter)
       HStack(spacing: 5) {
         Circle().fill(scheme.critical).frame(width: 7, height: 7)
         Elapsed(start: session.startedAt)
-      }.accessibilityElement(children: .combine)
-      Waveform(meter: session.meter)
+      }.fixedSize().accessibilityElement(children: .combine)
       Button {
         session.toggle()
       } label: {
@@ -525,7 +548,20 @@ struct Overlay: View {
 
   private var retry: some View {
     VStack(alignment: .leading, spacing: 10) {
-      transcript(follow: false).padding(.horizontal, 8)
+      HStack(spacing: 9) {
+        VStack(spacing: 2) {
+          ForEach(0..<3, id: \.self) { _ in
+            HStack(spacing: 2) {
+              Circle().frame(width: 3, height: 3)
+              Circle().frame(width: 3, height: 3)
+            }
+          }
+        }.foregroundStyle(scheme.detail).accessibilityHidden(true)
+        transcript(follow: false)
+      }
+      .padding(.horizontal, 8).contentShape(Rectangle())
+      .onDrag { NSItemProvider(object: session.preview as NSString) }
+      .help("Drag your words into a text field.")
       Divider()
       HStack(spacing: 9) {
         Text(session.inputReady ? session.notice : "Enable yappy to insert this text.")

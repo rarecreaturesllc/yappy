@@ -5,6 +5,25 @@ import InputMethodKit
 import Speech
 import SwiftUI
 
+// This fixture models a remote client whose state can change between checks.
+// It has no access to other apps, the user's keyboard, or an actual editor.
+private final class ChangingClient: NSObject {
+  var carets = [NSRange(location: 0, length: 0)]
+  var marks = [NSRange(location: NSNotFound, length: 0)]
+  var commits = 0
+  @objc func bundleIdentifier() -> String { "test.editor" }
+  @objc func selectedRange() -> NSRange {
+    carets.count > 1 ? carets.removeFirst() : carets[0]
+  }
+  @objc func markedRange() -> NSRange {
+    marks.count > 1 ? marks.removeFirst() : marks[0]
+  }
+  @objc func insertText(_ text: String, replacementRange: NSRange) {
+    precondition(replacementRange == NSRange(location: NSNotFound, length: 0))
+    commits += 1
+  }
+}
+
 extension App {
   func render() {
     func save<V: View>(_ view: V, _ file: String, _ scale: CGFloat = 2) {
@@ -44,9 +63,41 @@ extension App {
     session.meter.levels = (0..<28).map { abs(sin(Double($0) * 0.75) * cos(Double($0) * 0.24)) }
     save(Overlay(session: session).environment(\.colorScheme, .light), "docs/live.png")
     save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/live-dark.png")
+    session.inputReady = true
+    session.phase = .retry
+    session.notice = Insertion.Outcome.noConnection(app: "ChatGPT", predatesInstall: true).message
+    save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/retry-dark.png")
+    session.phase = .ready
+    session.shortcut = false
+    session.shortcutIssue = "Control–Option–Space is unavailable. Choose another shortcut."
+    session.binding = .controlOptionSpace
+    for page in [Page.home, .settings] {
+      navigation.page = page
+      let dashboard = Dashboard(
+        session: session, history: sample, navigation: navigation, updates: nil)
+      save(dashboard.environment(\.colorScheme, .dark), ".build/\(page.rawValue)-conflict.png")
+    }
   }
 
   func testGestures() {
+    let suite = UUID().uuidString
+    let settings = UserDefaults(suiteName: suite)!
+    defer { settings.removePersistentDomain(forName: suite) }
+    let choices = DictationShortcut.allCases
+    precondition(DictationShortcut.saved(in: settings) == .optionSpace)
+    precondition(Set(choices.map(\.eventID)).count == choices.count)
+    precondition(Set(choices.map(\.carbonModifiers)).count == choices.count)
+    precondition(Set(choices.map(\.menuModifiers.rawValue)).count == choices.count)
+    for choice in choices {
+      precondition(!(2...4).contains(choice.eventID))
+      precondition(choice.menuModifiers.contains(.option))
+      precondition(choice.carbonModifiers & UInt32(optionKey) != 0)
+      settings.set(choice.rawValue, forKey: DictationShortcut.defaultsKey)
+      precondition(DictationShortcut.saved(in: settings) == choice)
+    }
+    settings.set("unrecognized", forKey: DictationShortcut.defaultsKey)
+    precondition(DictationShortcut.saved(in: settings) == .optionSpace)
+    print("Shortcut choices, event identifiers and preferences passed")
     var key = GestureState()
     func edge(
       _ pressed: Bool, _ phase: Phase, _ mode: GestureState.Mode, _ ms: Int,
@@ -183,9 +234,17 @@ extension App {
     reloaded.flush()
     let pendingSession = Session()
     pendingSession.history = reloaded
+    pendingSession.stageSample()
+    precondition(pendingSession.phase == .ready)
+    pendingSession.inputReady = true
+    pendingSession.stageSample()
+    precondition(pendingSession.phase == .retry && pendingSession.preview == "Hello from yappy.")
+    precondition(pendingSession.retryTitle == "Insert" && reloaded.entries.isEmpty)
+    pendingSession.cancel()
     let staged = reloaded.add("Pending insert")
     pendingSession.stageForInsertion("Pending insert", entryID: staged)
-    precondition(pendingSession.phase == .retry && !pendingSession.preview.isEmpty)
+    pendingSession.stageSample()
+    precondition(pendingSession.phase == .retry && pendingSession.preview == "Pending insert")
     reloaded.clear()
     precondition(pendingSession.phase == .ready && pendingSession.preview.isEmpty)
     let afterClear = History(directory: dir, defaults: defaults)
@@ -238,6 +297,34 @@ extension App {
     verify(!YapHasComposition(NSRange(location: NSNotFound, length: NSNotFound)))
     verify(!YapHasComposition(NSRange(location: 12, length: 0)))
     verify(YapHasComposition(NSRange(location: 0, length: 3)))
+    let installed = Date(timeIntervalSince1970: 1000)
+    let old = installed.addingTimeInterval(-1)
+    let noClient = Insertion.Outcome.disconnected(
+      name: "ChatGPT", launch: old, installation: installed)
+    verify(noClient == .noConnection(app: "ChatGPT", predatesInstall: true))
+    verify(noClient.message.contains("reopen ChatGPT"))
+    verify(
+      Insertion.Outcome.disconnected(name: "ChatGPT", launch: installed, installation: old)
+        == .noConnection(app: "ChatGPT", predatesInstall: false))
+    verify(
+      Insertion.Outcome.disconnected(name: nil, launch: nil, installation: nil)
+        == .noConnection(app: "the app", predatesInstall: false))
+    let unstable = ChangingClient()
+    let empty = NSRange(location: 0, length: 0)
+    let missing = NSRange(location: NSNotFound, length: NSNotFound)
+    let some = NSRange(location: 0, length: 2)
+    unstable.carets = [missing]
+    verify(YapInsert(unstable, "test.editor", "text") { true } == .noCaret)
+    unstable.carets = [empty, some]
+    verify(YapInsert(unstable, "test.editor", "text") { true } == .blocked)
+    unstable.carets = [empty]
+    unstable.marks = [missing, some]
+    verify(YapInsert(unstable, "test.editor", "text") { true } == .composing)
+    verify(unstable.commits == 0)
+    unstable.marks = [missing]
+    verify(YapInsert(unstable, "test.editor", "text") { true } == .sent)
+    verify(unstable.commits == 1)
+    print("Disconnected app, missing caret and changing selection/composition checks passed")
     let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
     let proxy = YapTestClient(editor)
     defer { withExtendedLifetime(proxy) {} }
@@ -291,7 +378,7 @@ extension App {
     editor.setMarkedText(
       "ongoing", selectedRange: NSRange(location: 0, length: 1),
       replacementRange: NSRange(location: 0, length: 1))
-    verify(controller.insert("oops", into: "test.editor") == .blocked)
+    verify(controller.insert("oops", into: "test.editor") == .composing)
     verify(NSPasteboard.general.changeCount == before)
     controller.deactivateServer(proxy)
     verify(YapController.active == nil)

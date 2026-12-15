@@ -34,6 +34,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
   @Published var queued = false
   var showInsertion: () -> Void = {}
   var retryShortcut: () -> Void = {}
+  var chooseShortcut: (DictationShortcut) -> Void = { _ in }
   var hideDashboard: () -> Void = {}
   private var recover: (() -> Void)?
   func refreshInput() { inputReady = Insertion.shared.ready }
@@ -43,6 +44,11 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     action?()
   }
   private var stagedEntry: UUID?
+  func stageSample() {
+    guard inputReady, !busy, phase != .retry else { return }
+    stageForInsertion("Hello from yappy.")
+  }
+
   func stageForInsertion(_ text: String, entryID: UUID? = nil) {
     guard !busy, !text.isEmpty else { return }
     cancel()
@@ -54,6 +60,8 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     phase = .retry
   }
   @Published var shortcut = true
+  @Published var binding: DictationShortcut = .optionSpace
+  @Published var shortcutIssue: String?
   @Published var prepared = AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory())
   @Published var progress = 0
   @Published var keysUnavailable = false
@@ -278,6 +286,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     observer = nil
     deadline?.cancel()
     capture.stop()
+    Insertion.shared.prepareForDelivery()
     if UserDefaults.standard.bool(forKey: "sounds") { NSSound(named: "Pop")?.play() }
     deadline = Task {
       try? await Task.sleep(for: .seconds(60))
@@ -349,15 +358,13 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
       phase = .inserted
       try await Task.sleep(for: .milliseconds(180))
       if token == generation { cancel() }
-    case .unavailable, .uncertain:
+    case .unavailable, .uncertain, .secure, .focusChanged, .noCaret, .composing, .noConnection:
       retryTitle = "Retry"
       gesture.reset()
       queued = false
       refreshInput()
       preview = text
-      notice =
-        outcome == .uncertain
-        ? "Check the field before retrying." : "Click a text field, then retry."
+      notice = outcome.message
       phase = .retry
       releaseWhenIdle()
     }

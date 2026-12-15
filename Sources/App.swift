@@ -76,6 +76,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     session.showInsertion = { [weak self] in self?.insertion() }
     session.hideDashboard = { [weak self] in self?.hideDashboard() }
     session.retryShortcut = { [weak self] in self?.register() }
+    session.binding = .saved(in: .standard)
+    session.chooseShortcut = { [weak self] in self?.register($0) }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -102,8 +104,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self, selector: #selector(discard), name: NSWorkspace.willSleepNotification, object: nil)
   }
 
-  func register() {
-    guard hotkey == nil else { return }
+  func register(_ requested: DictationShortcut? = nil) {
+    let choice = requested ?? session.binding
+    if hotkey != nil && choice == session.binding {
+      session.shortcutIssue = nil
+      return
+    }
+    guard !session.busy else { return }
     if !installedHandler {
       var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
         EventTypeSpec(eventClass: UInt32(kEventClassKeyboard), eventKind: UInt32($0))
@@ -130,19 +137,39 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, 2, &events, Unmanaged.passUnretained(self).toOpaque(), nil)
       installedHandler = result == noErr
     }
+    // Carbon normally broadcasts a global hot key to every registrant.
+    // Claim this combination alone so a second launcher cannot steal focus
+    // while yappy records. Keep the old key if a new choice is unavailable.
     var ref: EventHotKeyRef?
-    session.shortcut =
-      installedHandler
-      && RegisterEventHotKey(
-        UInt32(kVK_Space), UInt32(optionKey),
-        EventHotKeyID(signature: 0x7961_7021, id: 1), GetApplicationEventTarget(), 0, &ref) == noErr
-    if session.shortcut { hotkey = ref }
+    guard installedHandler,
+      RegisterEventHotKey(
+        UInt32(kVK_Space), choice.carbonModifiers,
+        EventHotKeyID(signature: 0x7961_7021, id: choice.eventID), GetApplicationEventTarget(),
+        UInt32(kEventHotKeyExclusive), &ref) == noErr, let ref
+    else {
+      session.shortcut = hotkey != nil
+      session.shortcutIssue = "\(choice.spokenName) is unavailable. Choose another shortcut."
+      return
+    }
+    if let hotkey, UnregisterEventHotKey(hotkey) != noErr {
+      UnregisterEventHotKey(ref)
+      session.shortcutIssue = "Couldn’t change the shortcut. Try again."
+      return
+    }
+    hotkey = ref
+    session.gesture.reset(releaseKey: true)
+    session.shortcutIssue = nil
+    session.shortcut = true
+    if session.binding != choice {
+      session.binding = choice
+      UserDefaults.standard.set(choice.rawValue, forKey: DictationShortcut.defaultsKey)
+    }
   }
 
   // Register only specific shortcuts. Keep a held Return registered until its
   // key-up, so its auto-repeat cannot submit a message after dictation ends.
   private func handleHotKey(_ id: UInt32, down: Bool, at time: TimeInterval) {
-    if id == 1 {
+    if id == session.binding.eventID, hotkey != nil {
       session.key(down: down, at: time)
       return
     }
@@ -178,7 +205,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var key: EventHotKeyRef?
         let result = RegisterEventHotKey(
           UInt32(code), 0, EventHotKeyID(signature: 0x7961_7021, id: id),
-          GetApplicationEventTarget(), 0, &key)
+          GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &key)
         if result == noErr, let key {
           temporary[id] = key
         } else {
@@ -226,7 +253,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       add(session.phase == .listening ? "Finish dictation" : "Start dictation", #selector(toggle))
       if session.shortcut {
         menu.items.last?.keyEquivalent = " "
-        menu.items.last?.keyEquivalentModifierMask = .option
+        menu.items.last?.keyEquivalentModifierMask = session.binding.menuModifiers
       }
     }
     if session.busy {

@@ -47,12 +47,14 @@ YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAP
         if (!client || !text.length || !target.length ||
             ![[client bundleIdentifier] isEqualToString:target]) return YapDeliveryUnavailable;
         NSRange caret = [client selectedRange];
-        if (caret.location >= NSNotFound || caret.length >= NSNotFound ||
-            YapHasComposition([client markedRange])) return YapDeliveryBlocked;
+        if (caret.location >= NSNotFound || caret.length >= NSNotFound) return YapDeliveryNoCaret;
+        if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
         text = YapSpacedText(client, text, caret);
         // Calls to the remote text client can pump the run loop. Revalidate
         // after probing spacing, at the last point before the one-way insert.
-        if (!NSEqualRanges(caret, [client selectedRange]) || !mayCommit()) return YapDeliveryBlocked;
+        if (!NSEqualRanges(caret, [client selectedRange])) return YapDeliveryBlocked;
+        if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
+        if (!mayCommit()) return YapDeliveryBlocked;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
         return YapDeliverySent;

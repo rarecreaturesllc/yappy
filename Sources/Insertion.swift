@@ -40,6 +40,7 @@ import InputMethodKit
   static let shared = Insertion()
   private var server: IMKServer?
   private var previous: TISInputSource?
+  private var preparation: Task<Void, Never>?
   private var target: NSRunningApplication?
   private var ticket = 0
   private var activationObserver: NSObjectProtocol?
@@ -70,6 +71,7 @@ import InputMethodKit
     guard let target, app != target else { return }
     if reconnecting && app == .current { return }
     interrupted = true
+    if preparation != nil { endPreparation() }
   }
 
   func invalidateConnection() {
@@ -111,28 +113,92 @@ import InputMethodKit
     if target != lastRecipient { invalidateConnection() }
   }
 
+  private func canReuse(_ app: NSRunningApplication) -> Bool {
+    lastRecipient == app && lastController != nil && lastController === YapController.active
+  }
+
+  // An editor can establish its text session while the user releases the
+  // finish shortcut. Give it that opportunity before a focus change. Never
+  // leave the input source selected through a slow decode or a model load.
+  func prepareForDelivery() {
+    guard let target, let id = target.bundleIdentifier, id != Self.identifier,
+      valid(target), !canReuse(target), previous == nil, server != nil, !Self.selected,
+      let source = Self.source(),
+      let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+    else { return }
+    let token = ticket
+    YapController.active = nil
+    guard TISSelectInputSource(source) == noErr else { return }
+    previous = original
+    preparation = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(250))
+      guard !Task.isCancelled, let self, token == self.ticket else { return }
+      self.endPreparation()
+    }
+  }
+
+  private func endPreparation() {
+    preparation?.cancel()
+    preparation = nil
+    if let original = previous {
+      previous = nil
+      if Self.selected { TISSelectInputSource(original) } else { interrupted = true }
+    }
+  }
+
   func reset() {
     ticket += 1
-    if let previous, Self.selected { TISSelectInputSource(previous) }
-    previous = nil
+    endPreparation()
     target = nil
     reconnecting = false
   }
 
-  enum Outcome: Equatable { case inserted, unavailable, uncertain }
+  enum Outcome: Equatable {
+    case inserted, unavailable, uncertain, focusChanged, secure, composing, noCaret
+    case noConnection(app: String, predatesInstall: Bool)
+
+    var message: String {
+      switch self {
+      case .inserted: "Sent to cursor"
+      case .uncertain: "Check the field before retrying."
+      case .secure: "Choose a non-secure text field."
+      case .focusChanged: "Focus changed. Click the field and retry."
+      case .composing: "Finish editing the marked text, then retry."
+      case .noCaret: "Click in an editable field and retry."
+      case .noConnection(let app, true): "Quit and reopen \(app), then retry."
+      case .noConnection(let app, false): "No connection to \(app). Refocus the field and retry."
+      case .unavailable: "Click a text field, then retry."
+      }
+    }
+
+    static func disconnected(name: String?, launch: Date?, installation: Date?) -> Self {
+      let beforeSetup = if let launch, let installation { launch < installation } else { false }
+      let app = name.flatMap { !$0.isEmpty && $0.count <= 20 ? $0 : nil } ?? "the app"
+      return .noConnection(app: app, predatesInstall: beforeSetup)
+    }
+  }
+
+  private func blocked(_ app: NSRunningApplication) -> Outcome {
+    if IsSecureEventInputEnabled() { return .secure }
+    return valid(app) ? .unavailable : .focusChanged
+  }
+
   func deliver(_ text: String) async throws -> Outcome {
     let token = ticket
     defer { if ticket == token { reset() } }
     try Task.checkCancellation()
+    preparation?.cancel()
+    preparation = nil
     guard !text.isEmpty, let target, let id = target.bundleIdentifier, id != Self.identifier,
-      valid(target), server != nil, let source = Self.source()
+      server != nil, let source = Self.source()
     else { return .unavailable }
+    guard valid(target) else { return blocked(target) }
 
     // IMK can keep a session alive when a keyboard layout is restored. Only
     // reuse a previously successful controller for the same uninterrupted app.
-    let warm =
-      lastRecipient == target && lastController != nil && lastController === YapController.active
+    let warm = canReuse(target)
     let alreadySelected = Self.selected
+    if previous != nil && !alreadySelected { return .unavailable }
     if !warm && !alreadySelected { YapController.active = nil }
     invalidateConnection()
     if !alreadySelected {
@@ -145,7 +211,7 @@ import InputMethodKit
       try Task.checkCancellation()
       guard token == ticket, valid(target) else { break }
       if attempt > 0 {
-        guard Self.selected, let previous else { break }
+        guard Self.selected, previous != nil || attempt == 1 else { break }
         try await reconnect(
           source, previousSource: previous, app: target, token: token, refresh: attempt == 2)
       }
@@ -156,12 +222,12 @@ import InputMethodKit
       let limit = ContinuousClock.now + .milliseconds(timeout)
       repeat {
         try Task.checkCancellation()
-        guard token == ticket, !interrupted else { return .unavailable }
+        guard token == ticket, !interrupted else { return .focusChanged }
         if attempt > 0 && NSApp.isActive {
           try await Task.sleep(for: .milliseconds(6))
           continue
         }
-        guard valid(target) else { return .unavailable }
+        guard valid(target) else { return blocked(target) }
         if let controller = YapController.active {
           guard Self.selected else { return .unavailable }
           let result = controller.insert(text, into: id) {
@@ -175,7 +241,9 @@ import InputMethodKit
             }
             return .inserted
           case .uncertain: return .uncertain
-          case .blocked: return .unavailable
+          case .composing: return .composing
+          case .noCaret: return .noCaret
+          case .blocked: return blocked(target)
           default:
             // Disconnected or a different client. Wait for a fresh callback.
             if YapController.active === controller { YapController.active = nil }
@@ -186,14 +254,18 @@ import InputMethodKit
     }
     try Task.checkCancellation()
     guard ticket == token else { throw CancellationError() }
-    return .unavailable
+    guard valid(target), Self.selected else { return blocked(target) }
+    let created = try? Bundle.main.bundleURL.resourceValues(forKeys: [.creationDateKey])
+      .creationDate
+    return .disconnected(
+      name: target.localizedName, launch: target.launchDate, installation: created)
   }
 
   // An editor may wait for keyboard focus to return before connecting.
   // First hand focus back without another source change. Only cycle the
   // layout if the editor still hasn't connected after the first attempt.
   private func reconnect(
-    _ source: TISInputSource, previousSource: TISInputSource, app: NSRunningApplication,
+    _ source: TISInputSource, previousSource: TISInputSource?, app: NSRunningApplication,
     token: Int, refresh: Bool
   ) async throws {
     let panel = NSPanel(
@@ -227,7 +299,8 @@ import InputMethodKit
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(field)
     try await Task.sleep(for: .milliseconds(refresh ? 24 : 9))
-    guard refresh, token == ticket, panel.isKeyWindow, !interrupted, !IsSecureEventInputEnabled(),
+    guard refresh, let previousSource, token == ticket, panel.isKeyWindow, !interrupted,
+      !IsSecureEventInputEnabled(),
       Self.selected, TISSelectInputSource(previousSource) == noErr
     else { return }
     try await Task.sleep(for: .milliseconds(24))
