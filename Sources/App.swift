@@ -141,7 +141,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     item.button?.image = dog
     item.button?.title = recording ? " •" : ""
-    item.button?.setAccessibilityLabel(recording ? "yap recording" : "yap")
+    item.button?.setAccessibilityLabel(recording ? "yappy recording" : "yappy")
     if session.phase == .ready || session.phase == .loading {
       panel.orderOut(nil)
       return
@@ -180,7 +180,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     add("Check for Updates…", #selector(check))
     menu.items.last?.isEnabled = updates.updater.canCheckForUpdates
     menu.addItem(.separator())
-    add("Quit yap", #selector(quit), "q")
+    add("Quit yappy", #selector(quit), "q")
   }
 
   @objc func wake() { history.expire() }
@@ -200,7 +200,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       window.styleMask = [.titled, .closable, .fullSizeContentView]
       window.titlebarAppearsTransparent = true
       window.titleVisibility = .hidden
-      window.title = "yap"
+      window.title = "yappy"
       window.isReleasedWhenClosed = false
       window.center()
     }

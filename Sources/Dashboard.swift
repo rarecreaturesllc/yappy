@@ -31,7 +31,7 @@ struct Dashboard: View {
       VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 5) {
           Pup().frame(width: 48, height: 48)
-          Text("yap").font(.system(size: 30, weight: .black, design: .rounded)).tracking(-1)
+          Text("yappy").font(.system(size: 30, weight: .black, design: .rounded)).tracking(-1)
         }.padding(.bottom, 18)
         ForEach(Page.allCases, id: \.self) { page in
           Button {
@@ -56,7 +56,7 @@ struct Dashboard: View {
         }.buttonStyle(.plain)
         Text(
           "Version "
-            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0")
+            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.1")
         ).font(.caption).foregroundStyle(.secondary)
       }.padding(.horizontal, 14).padding(.top, 48).padding(.bottom, 23).frame(width: 177)
         .background(Color(red: 0.94, green: 0.93, blue: 0.97))
@@ -133,8 +133,8 @@ struct Preferences: View {
               login = SMAppService.mainApp.status == .enabled
               message =
                 SMAppService.mainApp.status == .requiresApproval
-                ? "Allow yap in System Settings → Login Items." : ""
-            } catch { message = "Move yap to Applications and try again." }
+                ? "Allow yappy in System Settings → Login Items." : ""
+            } catch { message = "Move yappy to Applications and try again." }
           }))
       Setting("Show window on startup", $openWindow)
       Setting("Check for updates automatically", $automatic)
@@ -253,8 +253,8 @@ struct InsertionPage: View {
         .font(.system(size: 17, weight: .bold, design: .rounded))
         Text(
           ready
-            ? "Finish with Return or Option–Space. yap briefly switches input sources to insert at your cursor, then restores your keyboard."
-            : "Place yap.app in ~/Library/Input Methods, reopen it and enable the input source. Native insertion leaves your clipboard alone."
+            ? "Finish with Return or Option–Space. yappy briefly switches input sources to insert at your cursor, then restores your keyboard."
+            : "Place yappy.app in ~/Library/Input Methods, reopen it and enable the input source. Native insertion leaves your clipboard alone."
         )
         .fixedSize(horizontal: false, vertical: true)
         if !ready {
@@ -277,7 +277,7 @@ struct InsertionPage: View {
       if #available(macOS 27.3, *) {
         Text("Per-app paste").font(.system(size: 17, weight: .bold, design: .rounded))
         Text(
-          "Only add an app if native input fails there. yap will use the clipboard and send ⌘V to that app instead. In Privacy & Security, choose only that app for System & App Protection Override."
+          "Only add an app if native input fails there. yappy will use the clipboard and send ⌘V to that app instead. In Privacy & Security, choose only that app for System & App Protection Override."
         ).fixedSize(horizontal: false, vertical: true)
         HStack {
           Menu("Add open app…") {

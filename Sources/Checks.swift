@@ -28,7 +28,7 @@ extension App {
       save(
         Dashboard(session: session, history: sample, navigation: navigation, updates: nil)
           .clipShape(RoundedRectangle(cornerRadius: 24)),
-        "docs/" + (page == .home ? "yap" : page.rawValue.lowercased()) + ".png")
+        "docs/" + (page == .home ? "yappy" : page.rawValue.lowercased()) + ".png")
     }
     save(
       Pup(template: true).frame(width: 22, height: 22),

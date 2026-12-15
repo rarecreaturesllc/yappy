@@ -116,11 +116,11 @@ struct Home: View {
         }.accessibilityHidden(true)
         VStack(spacing: -13) {
           Pup().frame(width: 154, height: 154)
-          Text("yap").font(.system(size: 58, weight: .black, design: .rounded)).tracking(-3)
+          Text("yappy").font(.system(size: 58, weight: .black, design: .rounded)).tracking(-3)
         }.padding(.top, 6)
       }.frame(height: 232).clipped()
       VStack(spacing: 19) {
-        Text("Speak right where you type.").font(
+        Text("Yap away").font(
           .system(size: 21, weight: .bold, design: .rounded))
         HStack(spacing: 6) {
           Cap("⌥ Option")
@@ -144,7 +144,7 @@ struct Home: View {
         }.foregroundStyle(ink.opacity(0.78))
         if !session.shortcut {
           Text(
-            "Option–Space is in use. Free the shortcut and reopen yap, or use the menu bar."
+            "Option–Space is in use. Free the shortcut and reopen yappy, or use the menu bar."
           ).fixedSize(horizontal: false, vertical: true)
         }
         Button {

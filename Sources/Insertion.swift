@@ -60,14 +60,14 @@ import InputMethodKit
   func enable() -> String {
     let app = Bundle.main.bundleURL
     guard app.deletingLastPathComponent().lastPathComponent == "Input Methods" else {
-      return "Move yap.app to ~/Library/Input Methods and reopen it first."
+      return "Move yappy.app to ~/Library/Input Methods and reopen it first."
     }
     if Self.source(all: true) == nil { TISRegisterInputSource(app as CFURL) }
     if let input = Self.source(all: true) { TISEnableInputSource(input) }
     if server == nil { start() }
     return ready
       ? ""
-      : "In Keyboard settings, add yap under Text Input → Edit. You may need to log out and back in first."
+      : "In Keyboard settings, add yappy under Text Input → Edit. You may need to log out and back in first."
   }
 
   func captureTarget() {

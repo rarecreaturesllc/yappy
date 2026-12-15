@@ -1,20 +1,20 @@
-# yap
+# yappy
 
 On-device dictation for Apple silicon Macs running macOS 26 or later. Built in Swift with a menu bar control and a live transcript that floats over your work.
 
-<p align="center"><img src="docs/yap.png" width="560" alt="yap’s lilac dog mascot, Option–Space shortcut, insertion preferences and Start dictation button"></p>
+<p align="center"><img src="docs/yappy.png" width="560" alt="yappy’s lilac dog mascot, Option–Space shortcut, insertion preferences and Start dictation button"></p>
 
 ## Native insertion setup
 
-1. Extract the local build and put **yap.app** in `~/Library/Input Methods/` before opening it. Keep only one copy running. This version uses a new input method bundle identifier and a separate sandbox, so earlier preferences, transcripts and models do not migrate automatically.
-2. Open **yap → Insertion → Enable input source**. If needed, open System Settings → Keyboard → Text Input → Edit and add yap. macOS may require a logout and login to discover a new input source.
+1. Extract the local build and put **yappy.app** in `~/Library/Input Methods/` before opening it. Keep only one copy running. This version uses a new input method bundle identifier and a separate sandbox, so earlier preferences, transcripts and models do not migrate automatically.
+2. Open **yappy → Insertion → Enable input source**. If needed, open System Settings → Keyboard → Text Input → Edit and add yappy. macOS may require a logout and login to discover a new input source.
 3. Leave your usual keyboard selected. Try an unsent draft in TextEdit first. Verify that the caret receives exactly one transcript, the clipboard stays intact, and the previous keyboard returns.
 
 <p align="center"><img src="docs/insertion.png" width="560" alt="Native input source setup and optional per-app paste"></p>
 
 Native delivery uses InputMethodKit without requesting Accessibility, Input Monitoring or System & App Protection Override. Enabling a keyboard input source is still an explicit trust decision. The controller requests no ordinary key events. It inserts only when its client identifies the expected destination app. The destination is captured when you finish speaking. Moving within the same app can change which field receives the result.
 
-If a particular app ignores native insertion, add it in **Insertion → Per-app paste** on macOS 27.3 or later. For that app only, yap will skip native delivery, copy the transcript and send a targeted ⌘V. This requires separate macOS authorization. In Privacy & Security → System & App Protection Override, choose only the intended destination apps. If macOS offers only full control, decline it. The list in yap does not grant or revoke macOS permissions. Remove an app from both lists to turn off its fallback and revoke access.
+If a particular app ignores native insertion, add it in **Insertion → Per-app paste** on macOS 27.3 or later. For that app only, yappy will skip native delivery, copy the transcript and send a targeted ⌘V. This requires separate macOS authorization. In Privacy & Security → System & App Protection Override, choose only the intended destination apps. If macOS offers only full control, decline it. The list in yappy does not grant or revoke macOS permissions. Remove an app from both lists to turn off its fallback and revoke access.
 
 ## Dictate
 
@@ -22,9 +22,9 @@ On first launch, download Parakeet V3. Then use the dog in the menu bar to start
 
 1. **Tap Option–Space** and wait for the waveform. Grant microphone access the first time.
 2. Speak and press **Return**, **keypad Enter** or **Option–Space** to finish. Escape discards the recording. The overlay also has discard and finish buttons.
-3. With native input enabled, yap briefly takes keyboard focus while it switches input sources. It returns focus to the destination, sends the transcript, and attempts to restore your keyboard. Wait for the overlay to finish before typing. If it cannot find a compatible client, it copies the text for manual recovery. Neither API guarantees the destination accepted the text. Check the result before sending.
+3. With native input enabled, yappy briefly takes keyboard focus while it switches input sources. It returns focus to the destination, sends the transcript, and attempts to restore your keyboard. Wait for the overlay to finish before typing. If it cannot find a compatible client, it copies the text for manual recovery. Neither API guarantees the destination accepted the text. Check the result before sending.
 
-In Settings, enable **Hold Option–Space to talk** to finish on release instead. Menu bar dictation works in either mode. Sessions stop after five minutes. If another utility owns Option–Space, use the menu bar or free the shortcut and reopen yap. If a temporary shortcut is unavailable, use the overlay controls.
+In Settings, enable **Hold Option–Space to talk** to finish on release instead. Menu bar dictation works in either mode. Sessions stop after five minutes. If another utility owns Option–Space, use the menu bar or free the shortcut and reopen yappy. If a temporary shortcut is unavailable, use the overlay controls.
 
 <p align="center"><img src="docs/live.png" width="390" alt="A live transcript with a waveform, discard button and finish button"></p>
 
@@ -32,15 +32,15 @@ In Settings, enable **Hold Option–Space to talk** to finish on release instead
 
 <p align="center"><img src="docs/history.png" width="48%" alt="History retention options and Delete All"> <img src="docs/settings.png" width="48%" alt="Dictation, text and app preferences"></p>
 
-History stores text locally in the app sandbox. Choose **Off**, **1 day** (default), **2 days**, **7 days**, or **Forever**. A day is 24 hours. Expiration runs while yap is running, on wake, and at the next launch if yap was closed. Reducing the time limit immediately prunes older entries.
+History stores text locally in the app sandbox. Choose **Off**, **1 day** (default), **2 days**, **7 days**, or **Forever**. A day is 24 hours. Expiration runs while yappy is running, on wake, and at the next launch if yappy was closed. Reducing the time limit immediately prunes older entries.
 
-Select **Delete All** to remove the history file immediately without confirmation. Turning history off also clears the file. This does not erase clipboard contents, copies saved elsewhere or earlier backups. Audio is never saved by yap.
+Select **Delete All** to remove the history file immediately without confirmation. Turning history off also clears the file. This does not erase clipboard contents, copies saved elsewhere or earlier backups. Audio is never saved by yappy.
 
 Settings also control the overlay, stop sound, filler removal, trailing space, login startup, opening the window at launch and automatic update checks.
 
 ## Speech and privacy
 
-- Apple SpeechAnalyzer provides a live US English preview. macOS may download speech assets on first use. Parakeet V3 runs locally for the final transcript using [FluidAudio](https://github.com/FluidInference/FluidAudio). If the second pass fails, yap falls back to Apple’s transcript.
+- Apple SpeechAnalyzer provides a live US English preview. macOS may download speech assets on first use. Parakeet V3 runs locally for the final transcript using [FluidAudio](https://github.com/FluidInference/FluidAudio). If the second pass fails, yappy falls back to Apple’s transcript.
 - The app uses a microphone permission prompt. The sandbox permits network access for model downloads from Hugging Face and Sparkle update checks on GitHub. No account, cloud transcription, keyboard monitoring or Accessibility access is required.
 - Only clipboard delivery and manual copying replace the clipboard. Both request local-only pasteboard handling. Clipboard managers may retain copied text.
 
@@ -55,12 +55,12 @@ To publish a future update, increment both versions in Info.plist, sign and nota
 Use Xcode 26 or later with Swift 6.2 or newer and a macOS 26+ SDK. Run from a logged-in graphical session. Swift Package Manager fetches the pinned dependency on the first build.
 
 ```sh
-git clone https://github.com/rarecreaturesllc/yap.git
-cd yap
+git clone https://github.com/rarecreaturesllc/yap.git yappy
+cd yappy
 ./build.sh
 ```
 
-The script generates the app icon and previews, signs the sandboxed app ad hoc, and verifies the extracted archive. Open `.build/yap.zip` in Finder to unpack it. The archive is for local development and has no Developer ID notarization.
+The script generates the app icon and previews, signs the sandboxed app ad hoc, and verifies the extracted archive. Open `.build/yappy.zip` in Finder to unpack it. The archive is for local development and has no Developer ID notarization.
 
 ## Verify
 
