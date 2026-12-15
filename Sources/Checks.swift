@@ -26,10 +26,13 @@ extension App {
     session.prepared = true
     for page in Page.allCases {
       navigation.page = page
-      save(
-        Dashboard(session: session, history: sample, navigation: navigation, updates: nil)
-          .clipShape(RoundedRectangle(cornerRadius: 24)),
-        "docs/" + (page == .home ? "yappy" : page.rawValue.lowercased()) + ".png")
+      let dashboard = Dashboard(
+        session: session, history: sample, navigation: navigation, updates: nil
+      )
+      .clipShape(RoundedRectangle(cornerRadius: 24))
+      let name = page == .home ? "yappy" : page.rawValue.lowercased()
+      save(dashboard.environment(\.colorScheme, .light), "docs/\(name).png")
+      save(dashboard.environment(\.colorScheme, .dark), ".build/\(name)-dark.png")
     }
     save(
       Pup(template: true).frame(width: 22, height: 22),
@@ -37,7 +40,8 @@ extension App {
     session.phase = .listening
     session.preview = "Let’s grab coffee tomorrow and walk the dogs before our first meeting."
     session.levels = (0..<28).map { abs(sin(Double($0) * 0.75) * cos(Double($0) * 0.24)) }
-    save(Overlay(session: session), "docs/live.png")
+    save(Overlay(session: session).environment(\.colorScheme, .light), "docs/live.png")
+    save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/live-dark.png")
   }
 
   func testAudio() async throws {

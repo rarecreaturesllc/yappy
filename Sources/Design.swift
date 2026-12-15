@@ -4,6 +4,39 @@ let ink = Color(red: 0.105, green: 0.085, blue: 0.17)
 let lilac = Color(red: 0.75, green: 0.70, blue: 1)
 let paper = Color(red: 0.985, green: 0.98, blue: 0.965)
 
+enum Appearance: String, CaseIterable {
+  case system, light, dark
+
+  var icon: String {
+    switch self {
+    case .system: "circle.lefthalf.filled"
+    case .light: "sun.max.fill"
+    case .dark: "moon.fill"
+    }
+  }
+
+  @MainActor func apply() {
+    switch self {
+    case .system: NSApp.appearance = nil
+    case .light: NSApp.appearance = NSAppearance(named: .aqua)
+    case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+    }
+  }
+}
+
+extension ColorScheme {
+  var text: Color { self == .dark ? Color(red: 0.96, green: 0.95, blue: 1) : ink }
+  var canvas: Color { self == .dark ? Color(red: 0.105, green: 0.098, blue: 0.145) : paper }
+  var sidebar: Color {
+    self == .dark
+      ? Color(red: 0.077, green: 0.07, blue: 0.11) : Color(red: 0.94, green: 0.93, blue: 0.97)
+  }
+  var raised: Color { self == .dark ? Color(red: 0.26, green: 0.24, blue: 0.34) : .white }
+  var wash: Color { lilac.opacity(self == .dark ? 0.12 : 0.32) }
+  var accent: Color { self == .dark ? lilac : ink }
+  var onAccent: Color { self == .dark ? ink : .white }
+}
+
 struct Pup: View {
   var template = false
   var body: some View {
@@ -87,35 +120,42 @@ struct Icon: View {
 }
 
 struct Cap: View {
+  @Environment(\.colorScheme) private var scheme
   let key: String
   init(_ key: String) { self.key = key }
   var body: some View {
     Text(key).font(.system(size: 13, weight: .semibold, design: .rounded))
       .padding(.horizontal, 9).frame(height: 26)
-      .background(.white, in: RoundedRectangle(cornerRadius: 7))
-      .overlay(RoundedRectangle(cornerRadius: 7).stroke(ink.opacity(0.13)))
+      .background(scheme.raised, in: RoundedRectangle(cornerRadius: 7))
+      .overlay(RoundedRectangle(cornerRadius: 7).stroke(scheme.text.opacity(0.13)))
       .shadow(color: ink.opacity(0.17), radius: 0, y: 2)
   }
 }
 
 struct Home: View {
+  @Environment(\.colorScheme) private var scheme
   @ObservedObject var session: Session
   @AppStorage("hold") var hold = false
   var body: some View {
     VStack(spacing: 0) {
       ZStack {
         LinearGradient(
-          colors: [Color(red: 0.88, green: 0.85, blue: 1), lilac], startPoint: .topLeading,
+          colors: scheme == .dark
+            ? [
+              Color(red: 0.31, green: 0.255, blue: 0.49), Color(red: 0.18, green: 0.15, blue: 0.30),
+            ]
+            : [Color(red: 0.88, green: 0.85, blue: 1), lilac], startPoint: .topLeading,
           endPoint: .bottomTrailing)
         HStack(spacing: 6) {
           ForEach(0..<45, id: \.self) { i in
             let height = 7 + abs(sin(Double(i) * 0.81)) * (i % 3 == 0 ? 80 : 45)
-            Capsule().fill(.white.opacity(0.51)).frame(
+            Capsule().fill(scheme == .dark ? lilac.opacity(0.35) : Color.white.opacity(0.51)).frame(
               width: 5, height: abs(i - 22) < 8 ? 0 : height)
           }
         }.accessibilityHidden(true)
         VStack(spacing: -13) {
-          Pup().frame(width: 154, height: 154)
+          Pup().frame(width: 154, height: 154).background(
+            Circle().fill(scheme == .dark ? lilac : .clear).padding(5))
           Text("yappy").font(.system(size: 58, weight: .black, design: .rounded)).tracking(-3)
         }.padding(.top, 6)
       }.frame(height: 232).clipped()
@@ -126,7 +166,8 @@ struct Home: View {
           Cap("⌥ Option")
           Cap("Space")
           Spacer()
-          Text(hold ? "Hold to talk" : "Tap to start and stop").foregroundStyle(ink.opacity(0.76))
+          Text(hold ? "Hold to talk" : "Tap to start and stop").foregroundStyle(
+            scheme.text.opacity(0.76))
         }
         Divider()
         VStack(spacing: 6) {
@@ -141,7 +182,7 @@ struct Home: View {
             ).fontWeight(.semibold)
             Text("Escape discards your recording.")
           }
-        }.foregroundStyle(ink.opacity(0.78))
+        }.foregroundStyle(scheme.text.opacity(0.78))
         if !session.shortcut {
           Text(
             "Option–Space is in use. Free the shortcut and reopen yappy, or use the menu bar."
@@ -167,20 +208,24 @@ struct Home: View {
               : !session.prepared
                 ? "arrow.down.circle" : session.phase == .listening ? "stop.fill" : "mic.fill"
           )
-          .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
+          .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(scheme.onAccent)
           .frame(maxWidth: .infinity).frame(height: 46)
-          .background(ink, in: Capsule()).contentShape(Capsule())
+          .background(scheme.accent, in: Capsule()).contentShape(Capsule())
         }.buttonStyle(.plain).disabled(
           session.busy && session.phase != .listening && session.phase != .loading)
         Label("On device  ·  US English  ·  No audio stored", systemImage: "lock.fill")
-          .font(.callout).foregroundStyle(ink.opacity(0.7))
+          .font(.callout).foregroundStyle(scheme.text.opacity(0.7))
       }.padding(28)
-    }.frame(width: 430, height: 590, alignment: .top).foregroundStyle(ink).background(paper)
-      .preferredColorScheme(.light)
+    }.frame(width: 430, height: 590, alignment: .top).foregroundStyle(scheme.text).background(
+      scheme.canvas)
   }
 }
 
 struct Overlay: View {
+  private var highlight: Color {
+    scheme == .dark ? lilac : Color(red: 0.38, green: 0.26, blue: 0.74)
+  }
+  @Environment(\.colorScheme) private var scheme
   @AppStorage("compact") var compact = false
   @ObservedObject var session: Session
   var body: some View {
@@ -204,13 +249,13 @@ struct Overlay: View {
           }.help("Discard").accessibilityLabel("Discard")
           HStack(spacing: 3) {
             ForEach(0..<28, id: \.self) { i in
-              Capsule().fill(lilac).frame(width: 4, height: 4 + session.levels[i] * 27)
+              Capsule().fill(highlight).frame(width: 4, height: 4 + session.levels[i] * 27)
             }
           }.frame(height: 32).accessibilityLabel("Listening")
           Button {
             session.toggle()
           } label: {
-            Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(lilac)
+            Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(highlight)
           }.help("Finish dictation").accessibilityLabel("Finish dictation")
         case .retry:
           VStack(alignment: .leading, spacing: 10) {
@@ -222,7 +267,7 @@ struct Overlay: View {
             HStack {
               Text(session.notice).font(.callout)
               Spacer()
-              Button("Retry") { session.retryInsertion() }.foregroundStyle(lilac)
+              Button("Retry") { session.retryInsertion() }.foregroundStyle(highlight)
               Button {
                 session.cancel()
               } label: {
@@ -231,7 +276,7 @@ struct Overlay: View {
             }
           }
         case .inserted:
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(lilac)
+          Image(systemName: "checkmark.circle.fill").foregroundStyle(highlight)
           Text(
             session.notice
           )
@@ -252,13 +297,15 @@ struct Overlay: View {
           }.accessibilityLabel("Cancel")
         }
       }.font(.system(size: 14, weight: .semibold, design: .rounded))
-    }.buttonStyle(.plain).foregroundStyle(.white).padding(17).frame(maxWidth: 390)
-      .background(ink, in: RoundedRectangle(cornerRadius: 27))
-      .overlay(RoundedRectangle(cornerRadius: 27).stroke(.white.opacity(0.17)))
+    }.buttonStyle(.plain).foregroundStyle(scheme.text).padding(17).frame(maxWidth: 390)
+      .background(
+        scheme == .dark ? scheme.raised : scheme.canvas, in: RoundedRectangle(cornerRadius: 27)
+      )
+      .overlay(RoundedRectangle(cornerRadius: 27).stroke(scheme.text.opacity(0.17)))
       .fixedSize(
         horizontal: (compact || session.preview.isEmpty) && session.phase != .error
           && session.phase != .retry, vertical: true
       )
-      .frame(width: 414, height: 174, alignment: .bottom).preferredColorScheme(.dark)
+      .frame(width: 414, height: 174, alignment: .bottom)
   }
 }

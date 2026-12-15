@@ -22,6 +22,7 @@ enum Page: String, CaseIterable {
 }
 
 struct Dashboard: View {
+  @Environment(\.colorScheme) private var scheme
   @ObservedObject var session: Session
   @ObservedObject var history: History
   @ObservedObject var navigation: Navigation
@@ -30,7 +31,8 @@ struct Dashboard: View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 5) {
-          Pup().frame(width: 48, height: 48)
+          Pup().frame(width: 48, height: 48).background(
+            Circle().fill(scheme == .dark ? lilac : .clear))
           Text("yappy").font(.system(size: 30, weight: .black, design: .rounded)).tracking(-1)
         }.padding(.bottom, 18)
         ForEach(Page.allCases, id: \.self) { page in
@@ -42,7 +44,7 @@ struct Dashboard: View {
               Text(page.rawValue).font(.system(size: 14, weight: .semibold, design: .rounded))
               Spacer()
             }.padding(10).background(
-              navigation.page == page ? lilac.opacity(0.8) : .clear,
+              navigation.page == page ? lilac.opacity(scheme == .dark ? 0.24 : 0.8) : .clear,
               in: RoundedRectangle(cornerRadius: 12)
             ).contentShape(Rectangle())
           }.buttonStyle(.plain).accessibilityAddTraits(navigation.page == page ? .isSelected : [])
@@ -56,10 +58,10 @@ struct Dashboard: View {
         }.buttonStyle(.plain)
         Text(
           "Version "
-            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.2")
+            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.4")
         ).font(.caption).foregroundStyle(.secondary)
       }.padding(.horizontal, 14).padding(.top, 48).padding(.bottom, 23).frame(width: 177)
-        .background(Color(red: 0.94, green: 0.93, blue: 0.97))
+        .background(scheme.sidebar)
       Group {
         switch navigation.page {
         case .home: Home(session: session)
@@ -68,11 +70,12 @@ struct Dashboard: View {
         case .settings: Preferences(updates: updates)
         }
       }.frame(width: 430, height: 590).clipped()
-    }.foregroundStyle(ink).background(paper).preferredColorScheme(.light).tint(ink)
+    }.foregroundStyle(scheme.text).background(scheme.canvas).tint(scheme.accent)
   }
 }
 
 struct Setting: View {
+  @Environment(\.colorScheme) private var scheme
   let title: String
   @Binding var value: Bool
   init(_ title: String, _ value: Binding<Bool>) {
@@ -86,17 +89,22 @@ struct Setting: View {
       HStack {
         Text(title).font(.system(size: 14, weight: .medium))
         Spacer()
-        Capsule().fill(value ? ink : ink.opacity(0.2)).frame(width: 38, height: 23)
-          .overlay(alignment: value ? .trailing : .leading) {
-            Circle().fill(.white).padding(3).shadow(color: ink.opacity(0.12), radius: 1, y: 1)
-          }
+        Capsule().fill(value ? scheme.accent : scheme.text.opacity(0.2)).frame(
+          width: 38, height: 23
+        )
+        .overlay(alignment: value ? .trailing : .leading) {
+          Circle().fill(value ? scheme.onAccent : .white).padding(3).shadow(
+            color: ink.opacity(0.12), radius: 1, y: 1)
+        }
       }.frame(height: 34).contentShape(Rectangle())
     }.buttonStyle(.plain).accessibilityValue(value ? "On" : "Off")
   }
 }
 
 struct Preferences: View {
+  @Environment(\.colorScheme) private var scheme
   let updates: SPUStandardUpdaterController?
+  @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("hold") var hold = false
   @AppStorage("sounds") var sounds = false
   @AppStorage("compact") var compact = false
@@ -108,6 +116,26 @@ struct Preferences: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       heading("Settings")
+      section("Appearance")
+      HStack(spacing: 4) {
+        ForEach(Appearance.allCases, id: \.self) { option in
+          Button {
+            appearance = option
+            option.apply()
+          } label: {
+            Label(option.rawValue.capitalized, systemImage: option.icon)
+              .font(.system(size: 13, weight: .semibold))
+              .frame(maxWidth: .infinity).frame(height: 32).foregroundStyle(
+                appearance == option ? ink : scheme.text
+              )
+              .background(
+                appearance == option ? (scheme == .dark ? lilac : Color.white) : .clear,
+                in: RoundedRectangle(cornerRadius: 8)
+              )
+              .contentShape(Rectangle())
+          }.buttonStyle(.plain).accessibilityAddTraits(appearance == option ? .isSelected : [])
+        }
+      }.padding(4).background(scheme.wash, in: RoundedRectangle(cornerRadius: 12))
       section("Dictation")
       Setting("Hold Option–Space to talk", $hold)
       Setting("Play sound on stop", $sounds)
@@ -147,7 +175,7 @@ struct Preferences: View {
     HStack {
       Text(name.uppercased()).font(.system(size: 11, weight: .bold)).tracking(1).foregroundStyle(
         .secondary)
-      Rectangle().fill(ink.opacity(0.12)).frame(height: 1)
+      Rectangle().fill(scheme.text.opacity(0.12)).frame(height: 1)
     }.padding(.top, 21).padding(.bottom, 5)
   }
 }
@@ -157,6 +185,7 @@ func heading(_ name: String) -> some View {
 }
 
 struct HistoryPage: View {
+  @Environment(\.colorScheme) private var scheme
   @ObservedObject var history: History
   @State var copied: UUID?
   var body: some View {
@@ -165,7 +194,10 @@ struct HistoryPage: View {
         heading("History")
         Spacer()
         Button("Delete All", role: .destructive) { history.clear() }
-          .buttonStyle(.plain).foregroundStyle(Color(red: 0.7, green: 0.12, blue: 0.2)).disabled(
+          .buttonStyle(.plain).foregroundStyle(
+            scheme == .dark
+              ? Color(red: 1, green: 0.49, blue: 0.54) : Color(red: 0.7, green: 0.12, blue: 0.2)
+          ).disabled(
             history.entries.isEmpty && history.problem == nil)
       }
       VStack(alignment: .leading, spacing: 10) {
@@ -177,15 +209,15 @@ struct HistoryPage: View {
             } label: {
               Text(option.label).font(.system(size: 12, weight: .semibold)).frame(
                 maxWidth: .infinity
-              ).frame(height: 28)
+              ).frame(height: 28).foregroundStyle(history.retention == option ? ink : scheme.text)
                 .background(
-                  history.retention == option ? .white : .clear,
+                  history.retention == option ? (scheme == .dark ? lilac : Color.white) : .clear,
                   in: RoundedRectangle(cornerRadius: 7)
                 ).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityAddTraits(
               history.retention == option ? .isSelected : [])
           }
-        }.padding(4).background(lilac.opacity(0.32), in: RoundedRectangle(cornerRadius: 10))
+        }.padding(4).background(scheme.wash, in: RoundedRectangle(cornerRadius: 10))
         Text("Shortening retention deletes older entries immediately. Off clears all history.")
           .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
@@ -194,7 +226,8 @@ struct HistoryPage: View {
       if history.entries.isEmpty {
         VStack(spacing: 10) {
           Spacer()
-          Pup().frame(width: 90, height: 90)
+          Pup().frame(width: 90, height: 90).background(
+            Circle().fill(scheme == .dark ? lilac : .clear))
           Text(history.retention == .off ? "History is off" : "No transcripts yet").font(.headline)
           Text("Audio is never saved.").foregroundStyle(.secondary)
           Spacer()
@@ -233,6 +266,7 @@ struct HistoryPage: View {
 }
 
 struct InsertionPage: View {
+  @Environment(\.colorScheme) private var scheme
   @State private var ready = false
   @State private var tip = ""
   var body: some View {
@@ -257,16 +291,17 @@ struct InsertionPage: View {
               refresh()
             }.buttonStyle(.plain).fontWeight(.semibold).padding(.horizontal, 12).padding(
               .vertical, 7
-            ).background(.white, in: Capsule())
+            ).background(scheme.raised, in: Capsule())
             Button("Keyboard settings") { openSettings("com.apple.Keyboard-Settings.extension") }
-              .buttonStyle(.plain).foregroundStyle(Color.indigo).fontWeight(.medium)
+              .buttonStyle(.plain).foregroundStyle(scheme == .dark ? lilac : Color.indigo)
+              .fontWeight(.medium)
           }
         }
         if !tip.isEmpty && !ready {
           Text(tip).font(.caption).fixedSize(horizontal: false, vertical: true)
         }
       }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(
-        lilac.opacity(0.32), in: RoundedRectangle(cornerRadius: 15))
+        scheme.wash, in: RoundedRectangle(cornerRadius: 15))
       Label("Direct insertion only", systemImage: "character.cursor.ibeam").font(.headline)
       Text(
         "yappy sends the final transcript straight to your text field. It leaves your clipboard alone and keeps filler words the speech model recognizes."

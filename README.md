@@ -36,6 +36,8 @@ History stores text locally in the app sandbox. Choose **Off**, **1 day** (defau
 
 Select **Delete All** to remove the history file immediately without confirmation. Turning history off also clears the file. This does not erase clipboard contents, copies saved elsewhere or earlier backups. Audio is never saved by yappy.
 
+Choose **System**, **Light** or **Dark** under **Settings → Appearance**. System follows macOS by default. Changes apply immediately to the window and dictation overlay and persist across launches.
+
 Settings also control the overlay, stop sound, login startup, opening the window at launch and automatic update checks.
 
 ## Speech and privacy

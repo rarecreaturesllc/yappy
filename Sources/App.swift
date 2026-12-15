@@ -56,6 +56,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       YapCheck { self.testInput() }
       exit(0)
     }
+    (Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system)
+      .apply()
     Insertion.shared.start()
     _ = updates
     session.history = history
