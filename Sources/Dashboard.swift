@@ -56,7 +56,7 @@ struct Dashboard: View {
         }.buttonStyle(.plain)
         Text(
           "Version "
-            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.1")
+            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.2")
         ).font(.caption).foregroundStyle(.secondary)
       }.padding(.horizontal, 14).padding(.top, 48).padding(.bottom, 23).frame(width: 177)
         .background(Color(red: 0.94, green: 0.93, blue: 0.97))
@@ -101,8 +101,6 @@ struct Preferences: View {
   @AppStorage("sounds") var sounds = false
   @AppStorage("compact") var compact = false
   @AppStorage("top") var top = false
-  @AppStorage("clean") var clean = false
-  @AppStorage("space") var space = false
   @AppStorage("openWindow") var openWindow = false
   @State var login = SMAppService.mainApp.status == .enabled
   @State var message = ""
@@ -115,9 +113,6 @@ struct Preferences: View {
       Setting("Play sound on stop", $sounds)
       Setting("Hide live text", $compact)
       Setting("Show overlay at top", $top)
-      section("Text")
-      Setting("Remove “um”, “uh” and “erm”", $clean)
-      Setting("Add a trailing space", $space)
       section("App")
       Setting(
         "Open at login",
@@ -240,8 +235,6 @@ struct HistoryPage: View {
 struct InsertionPage: View {
   @State private var ready = false
   @State private var tip = ""
-  @State private var allowed: [String] = []
-  @State private var names: [String: String] = [:]
   var body: some View {
     VStack(alignment: .leading, spacing: 15) {
       heading("Text insertion")
@@ -274,39 +267,12 @@ struct InsertionPage: View {
         }
       }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(
         lilac.opacity(0.32), in: RoundedRectangle(cornerRadius: 15))
-      if #available(macOS 27.3, *) {
-        Text("Per-app paste").font(.system(size: 17, weight: .bold, design: .rounded))
-        Text(
-          "Only add an app if native input fails there. yappy will use the clipboard and send ⌘V to that app instead. In Privacy & Security, choose only that app for System & App Protection Override."
-        ).fixedSize(horizontal: false, vertical: true)
-        HStack {
-          Menu("Add open app…") {
-            ForEach(names.keys.sorted().filter { !allowed.contains($0) }, id: \.self) { id in
-              Button(names[id] ?? id) {
-                allowed.append(id)
-                save()
-              }
-            }
-          }.frame(width: 155)
-          Button("Privacy & Security") {
-            openSettings("com.apple.settings.PrivacySecurity.extension")
-          }.buttonStyle(.plain).foregroundStyle(Color.indigo).fontWeight(.medium)
-        }
-        ScrollView {
-          VStack(spacing: 8) {
-            ForEach(allowed, id: \.self) { id in
-              HStack {
-                Text(names[id] ?? id)
-                Spacer()
-                Button("Remove") {
-                  allowed.removeAll { $0 == id }
-                  save()
-                }
-              }
-            }
-          }
-        }
-      }
+      Label("Direct insertion only", systemImage: "character.cursor.ibeam").font(.headline)
+      Text(
+        "yappy sends the final transcript straight to your text field. It leaves your clipboard alone and keeps filler words the speech model recognizes."
+      ).fixedSize(horizontal: false, vertical: true)
+      Text("If a field is unavailable, click an editable field and choose Retry in the overlay.")
+        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 0)
     }.padding(.horizontal, 28).padding(.bottom, 15)
       .onAppear { refresh() }
@@ -317,15 +283,7 @@ struct InsertionPage: View {
 
   func refresh() {
     ready = Insertion.shared.ready
-    allowed = UserDefaults.standard.stringArray(forKey: PasteTargets.key) ?? []
-    names = [:]
-    for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-      if let id = app.bundleIdentifier, id != Insertion.identifier {
-        names[id] = app.localizedName ?? id
-      }
-    }
   }
-  func save() { UserDefaults.standard.set(allowed, forKey: PasteTargets.key) }
   func openSettings(_ pane: String) {
     if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
   }

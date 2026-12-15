@@ -3,7 +3,7 @@ import FluidAudio
 import Speech
 import SwiftUI
 
-enum Phase { case ready, loading, preparing, listening, finishing, copied, error }
+enum Phase { case ready, loading, preparing, listening, finishing, inserted, retry, error }
 
 @MainActor final class Session: ObservableObject {
   @Published var phase: Phase = .ready { didSet { changed() } }
@@ -170,14 +170,6 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
     }
   }
 
-  static func clean(_ text: String, removeFillers: Bool) -> String {
-    guard removeFillers else { return text }
-    return text.replacingOccurrences(
-      of: #"(?i)(?<![\w’-])(?:um+|uh+|erm+)\b[, ]*"#, with: "", options: .regularExpression
-    )
-    .trimmingCharacters(in: .whitespacesAndNewlines)
-  }
-
   private func finish() {
     guard let capture = current, let reader, phase == .listening else { return }
     let token = generation
@@ -209,29 +201,45 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
           }
         }
         guard token == generation else { return }
-        text = Self.clean(text, removeFillers: UserDefaults.standard.bool(forKey: "clean"))
         guard !text.isEmpty else { throw NoSpeech() }
         history?.add(text)
-        if UserDefaults.standard.bool(forKey: "space") { text += " " }
         deadline?.cancel()
         current = nil
         self.reader = nil
-        let outcome = try await Insertion.shared.deliver(text)
-        guard token == generation else { return }
-        let fallback = notice.isEmpty ? "" : " · Apple Speech"
-        switch outcome {
-        case .inserted: notice = "Sent to cursor" + fallback
-        case .pasted: notice = "Paste requested · ⌘V if needed"
-        case .copied: notice = "Copied · ⌘V to paste" + fallback
-        case .uncertain: notice = "Check your text · delivery uncertain"
-        }
-        preview = ""
-        phase = .copied
-        try await Task.sleep(for: .seconds(2))
-        if token == generation {
-          cancel()
-        }
+        try await insert(text, token: token)
       } catch { if token == generation { fail(error) } }
+    }
+  }
+
+  func retryInsertion() {
+    guard phase == .retry, !preview.isEmpty else { return }
+    let token = generation
+    let text = preview
+    Insertion.shared.captureTarget()
+    phase = .finishing
+    notice = ""
+    operation = Task {
+      do { try await insert(text, token: token) } catch { if token == generation { fail(error) } }
+    }
+  }
+
+  private func insert(_ text: String, token: Int) async throws {
+    let outcome = try await Insertion.shared.deliver(text)
+    guard token == generation else { return }
+    switch outcome {
+    case .inserted:
+      notice = notice.isEmpty ? "Sent to cursor" : "Sent to cursor · Apple Speech"
+      preview = ""
+      phase = .inserted
+      try await Task.sleep(for: .seconds(1))
+      if token == generation { cancel() }
+    case .unavailable, .uncertain:
+      preview = text
+      notice =
+        outcome == .uncertain
+        ? "Check the field before retrying." : "Click a text field, then retry."
+      phase = .retry
+      releaseWhenIdle()
     }
   }
 }
@@ -239,10 +247,6 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
 struct NoSpeech: LocalizedError {
   var errorDescription: String? { "No speech detected. Try speaking closer to your microphone." }
 }
-struct CopyError: LocalizedError {
-  var errorDescription: String? { "Couldn’t copy to the clipboard. Try again." }
-}
-
 struct GestureState {
   enum Action { case start, finish, none }
   var down = false
@@ -257,7 +261,7 @@ struct GestureState {
     }
     switch phase {
     case .listening, .preparing: return .finish
-    case .ready, .copied, .error:
+    case .ready, .inserted, .retry, .error:
       holding = hold
       return .start
     default: return .none

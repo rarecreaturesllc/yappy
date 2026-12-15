@@ -82,12 +82,12 @@ import InputMethodKit
     target = nil
   }
 
-  enum Outcome: Equatable { case inserted, pasted, copied, uncertain }
+  enum Outcome: Equatable { case inserted, unavailable, uncertain }
   func deliver(_ text: String) async throws -> Outcome {
     let token = ticket
     defer { if ticket == token { reset() } }
     if let target, let id = target.bundleIdentifier, id != Self.identifier, valid(target) {
-      if !PasteTargets.contains(id), server != nil, let source = Self.source() {
+      if server != nil, let source = Self.source() {
         let original =
           Self.selected ? nil : TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
         for attempt in 0..<3 {
@@ -113,15 +113,7 @@ import InputMethodKit
     }
     try Task.checkCancellation()
     guard ticket == token else { throw CancellationError() }
-    let board = NSPasteboard.general
-    board.prepareForNewContents(with: .currentHostOnly)
-    guard board.setString(text, forType: .string) else { throw CopyError() }
-    if let target, valid(target), let id = target.bundleIdentifier, id != Self.identifier,
-      PasteTargets.contains(id), postPaste(to: target)
-    {
-      return .pasted
-    }
-    return .copied
+    return .unavailable
   }
 
   // Some clients connect only when keyboard focus returns to their editor.
@@ -167,26 +159,5 @@ import InputMethodKit
   private func valid(_ app: NSRunningApplication) -> Bool {
     !app.isTerminated && NSWorkspace.shared.frontmostApplication == app
       && !IsSecureEventInputEnabled()
-  }
-
-  private func postPaste(to app: NSRunningApplication) -> Bool {
-    guard #available(macOS 27.3, *),
-      let down = CGEvent(
-        keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
-      let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false)
-    else { return false }
-    down.flags = .maskCommand
-    up.flags = .maskCommand
-    guard valid(app) else { return false }
-    down.postToPid(app.processIdentifier)
-    up.postToPid(app.processIdentifier)
-    return true
-  }
-}
-
-enum PasteTargets {
-  static let key = "pasteTargets"
-  static func contains(_ id: String) -> Bool {
-    (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(id)
   }
 }

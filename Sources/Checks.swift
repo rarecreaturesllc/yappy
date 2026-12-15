@@ -1,4 +1,5 @@
 import AVFoundation
+import Carbon.HIToolbox
 import InputBridge
 import InputMethodKit
 import Speech
@@ -49,9 +50,11 @@ extension App {
     precondition(key.handle(down: false, phase: .finishing, hold: false) == .none)
     precondition(key.handle(down: true, phase: .ready, hold: true) == .start)
     precondition(key.handle(down: false, phase: .listening, hold: true) == .finish)
-    precondition(
-      Session.clean("Um, this summer, uh, works.", removeFillers: true) == "this summer, works.")
-    print("Gesture and cleanup checks passed")
+    let originalClipboard = NSPasteboard.general.changeCount
+    let result = try await Insertion.shared.deliver("Um, I, I said café.")
+    precondition(result == .unavailable)
+    precondition(NSPasteboard.general.changeCount == originalClipboard)
+    print("Gesture and no-target clipboard checks passed")
     let capture = try await Capture()
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: CommandLine.arguments.last!))
     let converter = try Resampler(file.processingFormat, capture.format)
@@ -139,6 +142,18 @@ extension App {
       print("IMKServer failed to initialize")
       exit(1)
     }
+    if CommandLine.arguments.contains("--check-source") {
+      guard let source = Insertion.source(),
+        let prior = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+      else {
+        print("Enable the installed input source before checking keyboard switching.")
+        exit(4)
+      }
+      let selected = TISSelectInputSource(source) == noErr && Insertion.selected
+      verify(TISSelectInputSource(prior) == noErr)
+      verify(selected)
+      print("Input source selection and restoration passed")
+    }
     verify(!YapHasComposition(NSRange(location: NSNotFound, length: NSNotFound)))
     verify(!YapHasComposition(NSRange(location: 12, length: 0)))
     verify(YapHasComposition(NSRange(location: 0, length: 3)))
@@ -161,7 +176,7 @@ extension App {
     verify(controller.insert("oops", into: "wrong.app") == .unavailable)
     verify(editor.string == "Hello 🌍 world")
     for i in 0..<100 {
-      let phrase = "Line \(i) — café"
+      let phrase = "Um, I, I said line \(i) — café"
       editor.string = "a b"
       editor.setSelectedRange(NSRange(location: 1, length: 1))
       verify(controller.insert(phrase, into: "test.editor") == .sent)

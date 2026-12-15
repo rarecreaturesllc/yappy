@@ -212,7 +212,25 @@ struct Overlay: View {
           } label: {
             Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(lilac)
           }.help("Finish dictation").accessibilityLabel("Finish dictation")
-        case .copied:
+        case .retry:
+          VStack(alignment: .leading, spacing: 10) {
+            ScrollView {
+              Text(session.preview).font(.system(size: 15)).frame(
+                maxWidth: .infinity, alignment: .leading
+              ).fixedSize(horizontal: false, vertical: true)
+            }.frame(height: 72)
+            HStack {
+              Text(session.notice).font(.callout)
+              Spacer()
+              Button("Retry") { session.retryInsertion() }.foregroundStyle(lilac)
+              Button {
+                session.cancel()
+              } label: {
+                Image(systemName: "xmark")
+              }.accessibilityLabel("Dismiss transcript")
+            }
+          }
+        case .inserted:
           Image(systemName: "checkmark.circle.fill").foregroundStyle(lilac)
           Text(
             session.notice
@@ -238,7 +256,8 @@ struct Overlay: View {
       .background(ink, in: RoundedRectangle(cornerRadius: 27))
       .overlay(RoundedRectangle(cornerRadius: 27).stroke(.white.opacity(0.17)))
       .fixedSize(
-        horizontal: (compact || session.preview.isEmpty) && session.phase != .error, vertical: true
+        horizontal: (compact || session.preview.isEmpty) && session.phase != .error
+          && session.phase != .retry, vertical: true
       )
       .frame(width: 414, height: 174, alignment: .bottom).preferredColorScheme(.dark)
   }
