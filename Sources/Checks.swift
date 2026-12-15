@@ -178,6 +178,25 @@ extension App {
     verify(editor.string == "Hello 🌍 world")
     verify(controller.insert("oops", into: "wrong.app") == .unavailable)
     verify(editor.string == "Hello 🌍 world")
+    editor.string = ""
+    for phrase in ["The blue bicycle is outside.", "The green train arrives at noon."] {
+      verify(controller.insert(phrase, into: "test.editor") == .sent)
+    }
+    verify(editor.string == "The blue bicycle is outside. The green train arrives at noon.")
+    for (left, phrase, expected) in [
+      ("Hello", "world", "Hello world"), ("Hello ", "world", "Hello world"),
+      ("Hello", " world", "Hello world"), ("Hi!", "Next", "Hi! Next"),
+      ("Hi\n", "Next", "Hi\nNext"), ("Hi\t", "Next", "Hi\tNext"),
+      ("Hi\u{a0}", "Next", "Hi\u{a0}Next"), ("Hello", ", yes", "Hello, yes"),
+      ("(", "hello", "(hello"), ("well-", "known", "well-known"),
+      ("Café.", "Encore", "Café. Encore"), ("🌍", "Hello", "🌍 Hello"),
+    ] {
+      editor.string = left
+      editor.setSelectedRange(NSRange(location: left.utf16.count, length: 0))
+      verify(controller.insert(phrase, into: "test.editor") == .sent)
+      verify(editor.string == expected)
+    }
+    print("Consecutive dictation, whitespace and punctuation checks passed")
     for i in 0..<100 {
       let phrase = "Um, I, I said line \(i) — café"
       editor.string = "a b"

@@ -22,6 +22,31 @@ BOOL YapIsOwnClient(id obj) {
     } @catch (NSException *exception) { return YES; }
 }
 
+// Ask only for the character immediately before an empty selection. Some
+// editors cannot supply context. In that case preserve the transcript verbatim.
+static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text) {
+    @try {
+        NSRange caret = [client selectedRange];
+        if (caret.length || !caret.location || caret.location >= NSNotFound) return text;
+        unichar first = [text characterAtIndex:0];
+        NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+        if ([space characterIsMember:first] ||
+            [@".,!?;:%…)]}’”'/-" rangeOfString:[text substringToIndex:1]].location != NSNotFound)
+            return text;
+
+        NSRange range = NSMakeRange(caret.location - 1, 1);
+        NSString *left = [client attributedSubstringFromRange:range].string;
+        if (!left.length) return text;
+        unichar last = [left characterAtIndex:left.length - 1];
+        if ([space characterIsMember:last] ||
+            [@"([{‘“'/-@#$" rangeOfString:[left substringFromIndex:left.length - 1]].location != NSNotFound)
+            return text;
+        return [@" " stringByAppendingString:text];
+    } @catch (NSException *exception) {
+        return text;
+    }
+}
+
 YapDelivery YapInsert(id obj, NSString *target, NSString *text) {
     id<IMKTextInput> client = obj;
     BOOL sent = NO;
@@ -29,6 +54,7 @@ YapDelivery YapInsert(id obj, NSString *target, NSString *text) {
         if (!client || !text.length || !target.length ||
             ![[client bundleIdentifier] isEqualToString:target] ||
             YapHasComposition([client markedRange])) return YapDeliveryUnavailable;
+        text = YapSpacedText(client, text);
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
         return YapDeliverySent;

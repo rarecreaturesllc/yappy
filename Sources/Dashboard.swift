@@ -58,7 +58,7 @@ struct Dashboard: View {
         }.buttonStyle(.plain)
         Text(
           "Version "
-            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.4")
+            + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.5")
         ).font(.caption).foregroundStyle(.secondary)
       }.padding(.horizontal, 14).padding(.top, 48).padding(.bottom, 23).frame(width: 177)
         .background(scheme.sidebar)

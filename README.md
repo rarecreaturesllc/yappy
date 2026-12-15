@@ -16,6 +16,8 @@ Native delivery uses InputMethodKit without requesting Accessibility, Input Moni
 
 Dictation inserts the final transcript directly. It never writes to the clipboard or simulates keystrokes. yappy preserves the words Parakeet returns, including recognized fillers and repetitions. The model can still infer punctuation or mishear words.
 
+For spacing, yappy asks the editor for the character immediately before the cursor. It adds a single separating space when needed, skips existing whitespace and line breaks, and leaves selection replacements unchanged. If the editor does not provide context, yappy inserts the transcript as received. The separator is added only in the field, never to History.
+
 ## Dictate
 
 On first launch, download Parakeet V3. Then use the dog in the menu bar to start dictation, open History or Settings, check for updates, or quit.
