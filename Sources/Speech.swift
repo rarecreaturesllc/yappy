@@ -30,14 +30,14 @@ struct Transcript {
 
 actor SecondPass {
   private var model: AsrManager?
-  func prepare(download: Bool) async throws {
+  func prepare(download: Bool, progress: ProgressHandler? = nil) async throws {
     if model != nil { return }
     if !download && !AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory()) {
       throw VoiceError.missing
     }
     let models: AsrModels
     if download {
-      models = try await AsrModels.downloadAndLoad(version: .v3)
+      models = try await AsrModels.downloadAndLoad(version: .v3, progressHandler: progress)
     } else {
       models = try AsrModels.loadLocal(from: AsrModels.defaultCacheDirectory())
     }

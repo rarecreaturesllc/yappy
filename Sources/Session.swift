@@ -1,4 +1,5 @@
 import AVFoundation
+import FluidAudio
 import Speech
 import SwiftUI
 
@@ -10,9 +11,13 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
   @Published var notice = ""
   @Published var levels = Array(repeating: 0.0, count: 28)
   @Published var shortcut = true
-  @Published var enhanced = UserDefaults.standard.bool(forKey: "enhanced") {
-    didSet { UserDefaults.standard.set(enhanced, forKey: "enhanced") }
-  }
+  @Published var prepared = AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory())
+  @Published var progress = 0
+  @Published var keysUnavailable = false
+  var history: History?
+  var showSetup: () -> Void = {}
+  var gesture = GestureState()
+  var holdMode: Bool { UserDefaults.standard.bool(forKey: "hold") }
   var changed: () -> Void = {}
   var busy: Bool { [.loading, .preparing, .listening, .finishing].contains(phase) }
   private let model = SecondPass()
@@ -23,44 +28,42 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
   private var deadline: Task<Void, Never>?
   private var observer: NSObjectProtocol?
   private var generation = 0
-  private var pressed: TimeInterval?
 
-  func key(down: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-    if down {
-      guard pressed == nil else { return }
-      if phase == .listening {
-        finish()
-      } else if !busy {
-        begin()
-        pressed = now
-      }
-    } else if let start = pressed {
-      pressed = nil
-      if now - start >= 0.35 {
-        if phase == .preparing { cancel() } else if phase == .listening { finish() }
-      }
+  func key(down pressed: Bool) {
+    switch gesture.handle(down: pressed, phase: phase, hold: holdMode) {
+    case .start:
+      begin()
+      gesture.holding = holdMode && phase == .preparing
+    case .finish: complete()
+    case .none: break
     }
+  }
+
+  func complete() {
+    if phase == .listening { finish() } else if phase == .preparing { cancel() }
   }
 
   func toggle() {
     if phase == .listening { finish() } else if !busy { begin() }
   }
 
-  func changeEngine() {
+  func prepareModel() {
     guard !busy else { return }
-    if enhanced {
-      enhanced = false
-      Task { await model.unload() }
-      return
-    }
     cancel()
     idle?.cancel()
+    progress = 0
+    let token = generation
     phase = .loading
     operation = Task {
       do {
-        try await model.prepare(download: true)
+        try await model.prepare(download: true) { [weak self = self] value in
+          Task { @MainActor in
+            guard let self, self.generation == token else { return }
+            self.progress = Int(value.fractionCompleted * 100)
+          }
+        }
         try Task.checkCancellation()
-        enhanced = true
+        prepared = true
         releaseWhenIdle()
         phase = .ready
       } catch { if !Task.isCancelled { fail(error) } }
@@ -89,7 +92,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
     }
     current = nil
     reader = nil
-    pressed = nil
+    gesture.holding = false
     preview = ""
     notice = ""
     phase = .ready
@@ -102,6 +105,10 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
   }
 
   private func begin() {
+    guard prepared else {
+      showSetup()
+      return
+    }
     cancel()
     idle?.cancel()
     let token = generation
@@ -114,7 +121,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
         let capture = try await Capture()
         try Task.checkCancellation()
         current = capture
-        if enhanced { Task { try? await model.prepare(download: false) } }
+        Task { try? await model.prepare(download: false) }
         reader = Task {
           var transcript = Transcript()
           do {
@@ -129,7 +136,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
             throw error
           }
         }
-        try await capture.start(refine: self.enhanced) { [weak self = self] value in
+        try await capture.start(refine: true) { [weak self = self] value in
           DispatchQueue.main.async {
             guard let self, token == self.generation else { return }
             if value < 0 {
@@ -162,12 +169,21 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
     }
   }
 
+  static func clean(_ text: String, removeFillers: Bool) -> String {
+    guard removeFillers else { return text }
+    return text.replacingOccurrences(
+      of: #"(?i)(?<![\w’-])(?:um+|uh+|erm+)\b[, ]*"#, with: "", options: .regularExpression
+    )
+    .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   private func finish() {
     guard let capture = current, let reader, phase == .listening else { return }
     let token = generation
     phase = .finishing
     deadline?.cancel()
     capture.stop()
+    if UserDefaults.standard.bool(forKey: "sounds") { NSSound(named: "Pop")?.play() }
     deadline = Task {
       try? await Task.sleep(for: .seconds(60))
       if !Task.isCancelled && generation == token { fail(VoiceError.audio) }
@@ -177,16 +193,24 @@ enum Phase { case ready, loading, preparing, listening, finishing, copied, error
         try await capture.analyzer.finalizeAndFinishThroughEndOfInput()
         var text = try await reader.value
         let audio = try capture.audio()
-        if enhanced && !audio.isEmpty && !text.isEmpty {
+        if !audio.isEmpty && !text.isEmpty {
           do {
             try await model.prepare(download: false)
             let refined = try await model.decode(audio)
             try Task.checkCancellation()
             if !refined.isEmpty { text = refined } else { notice = "Apple Speech fallback" }
-          } catch { if generation == token { notice = "Apple Speech fallback" } }
+          } catch {
+            if generation == token {
+              notice = "Apple Speech fallback"
+              prepared = false
+            }
+          }
         }
         guard token == generation else { return }
+        text = Self.clean(text, removeFillers: UserDefaults.standard.bool(forKey: "clean"))
         guard !text.isEmpty else { throw NoSpeech() }
+        history?.add(text)
+        if UserDefaults.standard.bool(forKey: "space") { text += " " }
         deadline?.cancel()
         current = nil
         self.reader = nil
@@ -209,4 +233,26 @@ struct NoSpeech: LocalizedError {
 }
 struct CopyError: LocalizedError {
   var errorDescription: String? { "Couldn’t copy to the clipboard. Try again." }
+}
+
+struct GestureState {
+  enum Action { case start, finish, none }
+  var down = false
+  var holding = false
+
+  mutating func handle(down pressed: Bool, phase: Phase, hold: Bool) -> Action {
+    guard down != pressed else { return .none }
+    down = pressed
+    if !pressed {
+      defer { holding = false }
+      return holding && (phase == .listening || phase == .preparing) ? .finish : .none
+    }
+    switch phase {
+    case .listening, .preparing: return .finish
+    case .ready, .copied, .error:
+      holding = hold
+      return .start
+    default: return .none
+    }
+  }
 }

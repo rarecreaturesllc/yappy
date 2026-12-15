@@ -1,5 +1,6 @@
 import AVFoundation
 import Carbon.HIToolbox
+import Sparkle
 import Speech
 import SwiftUI
 
@@ -16,6 +17,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let session = Session()
   var item: NSStatusItem!
   var hotkey: EventHotKeyRef?
+  var temporary: [EventHotKeyRef] = []
+  lazy var history = History()
+  lazy var updates = SPUStandardUpdaterController(
+    startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+  let navigation = Navigation()
+  lazy var dog = dogIcon()
+  func dogIcon() -> NSImage {
+    let renderer = ImageRenderer(
+      content: Pup(template: true).frame(width: 22, height: 22))
+    renderer.scale = 3
+    let image = renderer.nsImage!
+    image.isTemplate = true
+    return image
+  }
   var panel: NSPanel!
   var window: NSWindow!
 
@@ -36,6 +51,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
       }
       return
     }
+    _ = updates
+    session.history = history
+    session.showSetup = { [weak self] in self?.show() }
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.menu = NSMenu()
     item.menu?.delegate = self
@@ -51,7 +71,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     session.changed = { [weak self] in self?.update() }
     register()
     update()
-    if !UserDefaults.standard.bool(forKey: "introduced") || !session.shortcut { show() }
+    if !session.prepared || !session.shortcut || UserDefaults.standard.bool(forKey: "openWindow") {
+      show()
+    }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(discard), name: NSWorkspace.willSleepNotification, object: nil)
   }
@@ -67,7 +89,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let event, let ptr else { return OSStatus(eventNotHandledErr) }
         let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
         let session = Unmanaged<Session>.fromOpaque(ptr).takeUnretainedValue()
-        MainActor.assumeIsolated { session.key(down: down) }
+        var key = EventHotKeyID()
+        guard
+          GetEventParameter(
+            event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+            MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x7961_7021
+        else { return OSStatus(eventNotHandledErr) }
+        let id = key.id
+        MainActor.assumeIsolated {
+          switch id {
+          case 1: session.key(down: down)
+          case 2, 3: if down { session.complete() }
+          case 4: if down { session.cancel() }
+          default: break
+          }
+        }
         return noErr
       }, 2, &events, Unmanaged.passUnretained(session).toOpaque(), nil)
     session.shortcut =
@@ -79,9 +115,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func update() {
     let recording = session.phase == .listening
-    let symbol = recording ? "waveform.circle.fill" : "waveform"
-    item.button?.image = NSImage(
-      systemSymbolName: symbol, accessibilityDescription: recording ? "yap recording" : "yap")
+    let active = recording || session.phase == .preparing
+    if active && temporary.isEmpty {
+      session.keysUnavailable = false
+      for (id, code) in [(2, kVK_Return), (3, kVK_ANSI_KeypadEnter), (4, kVK_Escape)] {
+        var key: EventHotKeyRef?
+        let result = RegisterEventHotKey(
+          UInt32(code), 0, EventHotKeyID(signature: 0x7961_7021, id: UInt32(id)),
+          GetApplicationEventTarget(), 0, &key)
+        if result == noErr, let key {
+          temporary.append(key)
+        } else {
+          session.keysUnavailable = true
+        }
+      }
+    } else if !active {
+      for key in temporary { UnregisterEventHotKey(key) }
+      temporary.removeAll()
+    }
+    item.button?.image = dog
+    item.button?.title = recording ? " •" : ""
+    item.button?.setAccessibilityLabel(recording ? "yap recording" : "yap")
     if session.phase == .ready || session.phase == .loading {
       panel.orderOut(nil)
       return
@@ -92,7 +146,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ?? NSScreen.main
     {
       let f = screen.visibleFrame
-      panel.setFrameOrigin(NSPoint(x: f.midX - 207, y: f.minY + 24))
+      panel.setFrameOrigin(
+        NSPoint(
+          x: f.midX - 207, y: UserDefaults.standard.bool(forKey: "top") ? f.maxY - 198 : f.minY + 24
+        ))
       panel.orderFrontRegardless()
     }
   }
@@ -107,16 +164,31 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if session.phase == .listening || !session.busy {
       add(session.phase == .listening ? "Stop and copy" : "Start dictation", #selector(toggle))
     }
-    if session.busy && session.phase != .loading { add("Discard", #selector(discard)) }
+    if session.busy {
+      add(session.phase == .loading ? "Cancel download" : "Discard", #selector(discard))
+    }
     menu.addItem(.separator())
-    add("Open yap…", #selector(show), ",")
+    add("History…", #selector(recent))
+    add("Settings…", #selector(settings), ",")
+    add("Check for Updates…", #selector(check))
+    menu.items.last?.isEnabled = updates.updater.canCheckForUpdates
+    menu.addItem(.separator())
     add("Quit yap", #selector(quit), "q")
   }
 
-  @objc func show() {
+  @objc func wake() { history.expire() }
+  @objc func check() { updates.checkForUpdates(nil) }
+  @objc func recent() { open(.history) }
+  @objc func settings() { open(.settings) }
+  @objc func show() { open(.home) }
+  func open(_ page: Page) {
+    navigation.page = page
+    history.expire()
     if window == nil {
       window = NSWindow(
-        contentViewController: NSHostingController(rootView: Home(session: session)))
+        contentViewController: NSHostingController(
+          rootView: Dashboard(
+            session: session, history: history, navigation: navigation, updates: updates)))
       window.styleMask = [.titled, .closable, .fullSizeContentView]
       window.titlebarAppearsTransparent = true
       window.titleVisibility = .hidden
@@ -126,7 +198,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
-    UserDefaults.standard.set(true, forKey: "introduced")
+
   }
   @objc func toggle() { session.toggle() }
   @objc func discard() { session.cancel() }

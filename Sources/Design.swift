@@ -5,15 +5,21 @@ let lilac = Color(red: 0.75, green: 0.70, blue: 1)
 let paper = Color(red: 0.985, green: 0.98, blue: 0.965)
 
 struct Pup: View {
+  var template = false
   var body: some View {
     Canvas { ctx, size in
       ctx.scaleBy(x: size.width / 200, y: size.height / 200)
       func draw(_ color: Color?, _ weight: CGFloat = 6, _ make: (inout Path) -> Void) {
         let path = Path(make)
-        if let color { ctx.fill(path, with: .color(color)) }
+        if let color {
+          if template && color != ink { ctx.blendMode = .destinationOut }
+          ctx.fill(path, with: .color(template ? .black : color))
+          ctx.blendMode = .normal
+        }
         ctx.stroke(
           path, with: .color(ink),
-          style: StrokeStyle(lineWidth: weight, lineCap: .round, lineJoin: .round))
+          style: StrokeStyle(
+            lineWidth: template ? weight + 3 : weight, lineCap: .round, lineJoin: .round))
       }
       // Open jaw, tongue, and muzzle
       draw(ink) { p in
@@ -94,7 +100,7 @@ struct Cap: View {
 
 struct Home: View {
   @ObservedObject var session: Session
-  @State private var confirm = false
+  @AppStorage("hold") var hold = false
   var body: some View {
     VStack(spacing: 0) {
       ZStack {
@@ -120,68 +126,69 @@ struct Home: View {
           Cap("⌥ Option")
           Cap("Space")
           Spacer()
-          Text("Tap to toggle or hold to talk").foregroundStyle(ink.opacity(0.76))
+          Text(hold ? "Hold to talk" : "Tap to start and stop").foregroundStyle(ink.opacity(0.76))
         }
         Divider()
-        HStack {
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Parakeet V3").fontWeight(.semibold)
-            Text(
-              session.phase == .loading
-                ? "Downloading model…" : "Refine Apple’s live text on your Mac."
-            )
-            .font(.callout).foregroundStyle(ink.opacity(0.72))
-          }
-          Spacer()
-          if session.phase == .loading {
-            ProgressView().controlSize(.small)
+        VStack(spacing: 6) {
+          if !session.prepared {
+            Text("One-time setup").fontWeight(.semibold)
+            Text("Download Parakeet V3 from Hugging Face for on-device transcription.")
+              .multilineTextAlignment(.center)
           } else {
-            Toggle(
-              "Parakeet V3",
-              isOn: Binding(
-                get: { session.enhanced },
-                set: { on in
-                  if on { confirm = true } else { session.changeEngine() }
-                })
-            ).labelsHidden().toggleStyle(ModelSwitch()).disabled(session.busy)
+            Text(
+              hold
+                ? "Release to finish or press Return." : "Press Return or Option–Space to finish."
+            ).fontWeight(.semibold)
+            Text("Escape discards your recording.")
           }
-        }
+        }.foregroundStyle(ink.opacity(0.78))
         if !session.shortcut {
           Text(
-            "Option–Space is in use. Quit the other shortcut app, then reopen yap. You can also start from the menu bar."
+            "Option–Space is in use. Free the shortcut and reopen yap, or use the menu bar."
           ).fixedSize(horizontal: false, vertical: true)
         }
         Button {
-          session.toggle()
+          if session.phase == .loading {
+            session.cancel()
+          } else if session.prepared {
+            session.toggle()
+          } else {
+            session.prepareModel()
+          }
         } label: {
           Label(
-            session.phase == .listening ? "Stop & copy" : "Start dictation",
-            systemImage: session.phase == .listening ? "stop.fill" : "mic.fill"
+            session.phase == .loading
+              ? "Cancel download · \(session.progress)%"
+              : !session.prepared
+                ? "Download Parakeet V3"
+                : session.phase == .listening ? "Stop & copy" : "Start dictation",
+            systemImage: session.phase == .loading
+              ? "xmark.circle"
+              : !session.prepared
+                ? "arrow.down.circle" : session.phase == .listening ? "stop.fill" : "mic.fill"
           )
           .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
           .frame(maxWidth: .infinity).frame(height: 46)
           .background(ink, in: Capsule()).contentShape(Capsule())
-        }.buttonStyle(.plain).disabled(session.busy && session.phase != .listening)
-        Label("On device  ·  US English  ·  No history", systemImage: "lock.fill")
+        }.buttonStyle(.plain).disabled(
+          session.busy && session.phase != .listening && session.phase != .loading)
+        Label("On device  ·  US English  ·  No audio stored", systemImage: "lock.fill")
           .font(.callout).foregroundStyle(ink.opacity(0.7))
       }.padding(28)
-    }.frame(width: 414).foregroundStyle(ink).background(paper).preferredColorScheme(.light)
-      .alert("Download Parakeet V3?", isPresented: $confirm) {
-        Button("Download") { session.changeEngine() }
-        Button("Cancel", role: .cancel) {}
-      } message: {
-        Text(
-          "This adds a large model from Hugging Face. It uses extra memory and may take longer to finish. Audio stays on your Mac."
-        )
-      }
+    }.frame(width: 430, height: 590, alignment: .top).foregroundStyle(ink).background(paper)
+      .preferredColorScheme(.light)
   }
 }
 
 struct Overlay: View {
+  @AppStorage("compact") var compact = false
   @ObservedObject var session: Session
   var body: some View {
     VStack(spacing: 12) {
-      if session.phase == .listening && !session.preview.isEmpty {
+      if session.keysUnavailable && session.phase == .listening {
+        Text("Shortcut unavailable · use the buttons").font(.caption)
+      }
+      if !compact && session.phase == .listening && !session.preview.isEmpty {
         Text(session.preview).lineLimit(3).truncationMode(.head).frame(
           maxWidth: .infinity, alignment: .leading
         )
@@ -230,22 +237,9 @@ struct Overlay: View {
     }.buttonStyle(.plain).foregroundStyle(.white).padding(17).frame(maxWidth: 390)
       .background(ink, in: RoundedRectangle(cornerRadius: 27))
       .overlay(RoundedRectangle(cornerRadius: 27).stroke(.white.opacity(0.17)))
-      .fixedSize(horizontal: session.preview.isEmpty && session.phase != .error, vertical: true)
+      .fixedSize(
+        horizontal: (compact || session.preview.isEmpty) && session.phase != .error, vertical: true
+      )
       .frame(width: 414, height: 174, alignment: .bottom).preferredColorScheme(.dark)
-  }
-}
-
-struct ModelSwitch: ToggleStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    Button {
-      configuration.isOn.toggle()
-    } label: {
-      Capsule().fill(configuration.isOn ? ink : ink.opacity(0.2))
-        .frame(width: 44, height: 26)
-        .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-          Circle().fill(.white).padding(3).shadow(color: ink.opacity(0.15), radius: 1, y: 1)
-        }
-    }.buttonStyle(.plain).accessibilityLabel("Parakeet V3")
-      .accessibilityValue(configuration.isOn ? "On" : "Off")
   }
 }
