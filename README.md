@@ -22,7 +22,7 @@ On first launch, download Parakeet V3. Then use the dog in the menu bar to start
 
 1. **Tap Option–Space** and wait for the waveform. Grant microphone access the first time.
 2. Speak and press **Return**, **keypad Enter** or **Option–Space** to finish. Escape discards the recording. The overlay also has discard and finish buttons.
-3. With native input enabled, yappy briefly takes keyboard focus while it switches input sources. It returns focus to the destination, sends the transcript, and attempts to restore your keyboard. Wait for the overlay to finish before typing. If yappy cannot confirm delivery, check the field first to avoid duplicates. Click an editable field and choose **Retry** on the overlay, or dismiss it to discard the pending insertion.
+3. yappy switches input sources, inserts directly and restores your keyboard. If the editor does not connect immediately, yappy briefly moves keyboard focus away and back to reconnect it. Wait for the overlay to finish before typing. If yappy cannot confirm delivery, check the field first to avoid duplicates. Click an editable field and choose **Retry** on the overlay, or dismiss it to discard the pending insertion.
 
 In Settings, enable **Hold Option–Space to talk** to finish on release instead. Menu bar dictation works in either mode. Sessions stop after five minutes. If another utility owns Option–Space, use the menu bar or free the shortcut and reopen yappy. If a temporary shortcut is unavailable, use the overlay controls.
 
@@ -40,7 +40,7 @@ Settings also control the overlay, stop sound, login startup, opening the window
 
 ## Speech and privacy
 
-- Apple SpeechAnalyzer provides a live US English preview. macOS may download speech assets on first use. Parakeet V3 runs locally for the final transcript using [FluidAudio](https://github.com/FluidInference/FluidAudio). If the second pass fails, yappy falls back to Apple’s transcript.
+- Microphone capture starts before the live US English preview initializes. Apple SpeechAnalyzer runs the preview independently. macOS may download speech assets on first use. Parakeet V3 runs locally for the final transcript using [FluidAudio](https://github.com/FluidInference/FluidAudio). yappy loads the installed model at launch, releases it after five idle minutes and reloads it when recording starts. On finish, Parakeet processes the audio without waiting for Apple Speech. If Parakeet fails, yappy falls back to Apple’s transcript.
 - The app uses a microphone permission prompt. The sandbox permits network access for model downloads from Hugging Face and Sparkle update checks on GitHub. No account, cloud transcription, keyboard monitoring or Accessibility access is required.
 - Only the manual Copy button in History writes to the clipboard. Clipboard managers may retain copied text.
 

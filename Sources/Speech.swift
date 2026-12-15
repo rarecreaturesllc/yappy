@@ -83,16 +83,11 @@ final class Resampler {
   }
 }
 
-final class Capture {
-  let engine = AVAudioEngine()
+// Preview runs independently. Its startup must never gate the microphone or Parakeet.
+final class LivePreview {
   let analyzer: SpeechAnalyzer
   let module: SpeechTranscriber
   let format: AVAudioFormat
-  let pipe = AsyncStream<AnalyzerInput>.makeStream()
-  var tapped = false
-  var samples = [Float]()
-  var failed = false
-  private let lock = NSLock()
 
   init() async throws {
     guard SpeechTranscriber.isAvailable,
@@ -113,37 +108,68 @@ final class Capture {
     try await analyzer.prepareToAnalyze(in: format)
   }
 
-  @MainActor func start(refine: Bool, level: @escaping @Sendable (Double) -> Void) async throws {
-    try await analyzer.start(inputSequence: pipe.stream)
-    try Task.checkCancellation()
+  func transcribe(
+    _ buffers: AsyncStream<AVAudioPCMBuffer>,
+    update: @escaping @Sendable (String, Bool) -> Void
+  ) async throws -> String {
+    let pipe = AsyncStream<AnalyzerInput>.makeStream()
+    let reader = Task {
+      var transcript = Transcript()
+      for try await result in module.results {
+        try Task.checkCancellation()
+        transcript.update(String(result.text.characters), final: result.isFinal)
+        update(transcript.text, result.isFinal)
+      }
+      return transcript.text
+    }
+    do {
+      try await analyzer.start(inputSequence: pipe.stream)
+      let converter = try Resampler(Capture.format, format)
+      for await buffer in buffers {
+        try Task.checkCancellation()
+        let converted = try converter.convert(buffer)
+        if converted.frameLength > 0 { pipe.continuation.yield(AnalyzerInput(buffer: converted)) }
+      }
+      try Task.checkCancellation()
+      pipe.continuation.finish()
+      try await analyzer.finalizeAndFinishThroughEndOfInput()
+      return try await reader.value
+    } catch {
+      pipe.continuation.finish()
+      reader.cancel()
+      await analyzer.cancelAndFinishNow()
+      throw error
+    }
+  }
+}
+
+final class Capture {
+  static let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
+  let engine = AVAudioEngine()
+  let pipe = AsyncStream<AVAudioPCMBuffer>.makeStream()
+  private var tapped = false
+  private var samples = [Float]()
+  private var failed = false
+  private let lock = NSLock()
+
+  @MainActor func start(level: @escaping @Sendable (Double) -> Void) throws {
     let node = engine.inputNode
     let source = node.outputFormat(forBus: 0)
     guard source.sampleRate > 0, source.channelCount > 0 else { throw VoiceError.device }
-    let live = try Resampler(source, format)
-    let batch =
-      refine
-      ? try Resampler(source, AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!)
-      : nil
-    node.installTap(onBus: 0, bufferSize: 2048, format: nil, block: makeTap(live, batch, level))
+    let converter = try Resampler(source, Self.format)
+    node.installTap(onBus: 0, bufferSize: 1024, format: nil, block: makeTap(converter, level))
     tapped = true
     try engine.start()
   }
 
   // Construct this callback outside MainActor. AVAudioEngine calls it on its tap thread.
   private func makeTap(
-    _ live: Resampler, _ batch: Resampler?, _ level: @escaping @Sendable (Double) -> Void
+    _ converter: Resampler, _ level: @escaping @Sendable (Double) -> Void
   ) -> AVAudioNodeTapBlock {
     { [weak self] input, _ in
       guard let self else { return }
       do {
-        let converted = try live.convert(input)
-        if converted.frameLength > 0 { pipe.continuation.yield(AnalyzerInput(buffer: converted)) }
-        if let b = try batch?.convert(input), let channel = b.floatChannelData?[0] {
-          lock.withLock {
-            self.samples.append(
-              contentsOf: UnsafeBufferPointer(start: channel, count: Int(b.frameLength)))
-          }
-        }
+        try append(converter.convert(input))
         if let channel = input.floatChannelData?[0] {
           var peak: Float = 0
           for i in stride(from: 0, to: Int(input.frameLength), by: 8) {
@@ -156,6 +182,16 @@ final class Capture {
         level(-1)
       }
     }
+  }
+
+  func append(_ buffer: AVAudioPCMBuffer) throws {
+    guard buffer.frameLength > 0 else { return }
+    guard let channel = buffer.floatChannelData?[0] else { throw VoiceError.audio }
+    lock.withLock {
+      samples.append(
+        contentsOf: UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+    }
+    pipe.continuation.yield(buffer)
   }
 
   @MainActor func stop() {

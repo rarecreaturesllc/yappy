@@ -23,6 +23,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
   private let model = SecondPass()
   private var current: Capture?
   private var operation: Task<Void, Never>?
+  private var warmup: Task<Void, Error>?
   private var reader: Task<String, Error>?
   private var idle: Task<Void, Never>?
   private var deadline: Task<Void, Never>?
@@ -70,11 +71,20 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     }
   }
 
+  func warmModel() {
+    guard prepared, warmup == nil else { return }
+    warmup = Task { [model] in try await model.prepare(download: false) }
+    if !busy { releaseWhenIdle() }
+  }
+
   private func releaseWhenIdle() {
     idle?.cancel()
     idle = Task {
-      try? await Task.sleep(for: .seconds(90))
-      if !Task.isCancelled { await model.unload() }
+      try? await Task.sleep(for: .seconds(300))
+      if !Task.isCancelled {
+        warmup = nil
+        await model.unload()
+      }
     }
   }
 
@@ -87,10 +97,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     deadline?.cancel()
     if let observer { NotificationCenter.default.removeObserver(observer) }
     observer = nil
-    if let active = current {
-      active.stop()
-      Task { await active.analyzer.cancelAndFinishNow() }
-    }
+    current?.stop()
     current = nil
     reader = nil
     gesture.holding = false
@@ -110,34 +117,22 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
       showSetup()
       return
     }
-    cancel()
+    if phase != .ready { cancel() }
     idle?.cancel()
     let token = generation
     levels = Array(repeating: 0, count: 28)
     phase = .preparing
     operation = Task {
       do {
-        guard await AVCaptureDevice.requestAccess(for: .audio) else { throw VoiceError.microphone }
-        try Task.checkCancellation()
-        let capture = try await Capture()
-        try Task.checkCancellation()
-        current = capture
-        Task { try? await model.prepare(download: false) }
-        reader = Task {
-          var transcript = Transcript()
-          do {
-            for try await result in capture.module.results {
-              try Task.checkCancellation()
-              transcript.update(String(result.text.characters), final: result.isFinal)
-              if token == generation { preview = transcript.text }
-            }
-            return transcript.text
-          } catch {
-            if token == generation { fail(error) }
-            throw error
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+          guard await AVCaptureDevice.requestAccess(for: .audio) else {
+            throw VoiceError.microphone
           }
         }
-        try await capture.start(refine: true) { [weak self = self] value in
+        try Task.checkCancellation()
+        let capture = Capture()
+        current = capture
+        try capture.start { [weak self = self] value in
           DispatchQueue.main.async {
             guard let self, token == self.generation else { return }
             if value < 0 {
@@ -162,6 +157,17 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
           }
         }
         phase = .listening
+        warmModel()
+        reader = Task.detached(priority: .userInitiated) { [weak self = self] in
+          let live = try await LivePreview()
+          try Task.checkCancellation()
+          return try await live.transcribe(capture.pipe.stream) { [weak self] text, _ in
+            Task { @MainActor in
+              guard let self, token == self.generation, self.phase == .listening else { return }
+              self.preview = text
+            }
+          }
+        }
         deadline = Task {
           try? await Task.sleep(for: .seconds(300))
           if !Task.isCancelled && token == generation { finish() }
@@ -184,21 +190,23 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     }
     operation = Task {
       do {
-        try await capture.analyzer.finalizeAndFinishThroughEndOfInput()
-        var text = try await reader.value
         let audio = try capture.audio()
-        if !audio.isEmpty && !text.isEmpty {
-          do {
-            try await model.prepare(download: false)
-            let refined = try await model.decode(audio)
-            try Task.checkCancellation()
-            if !refined.isEmpty { text = refined } else { notice = "Apple Speech fallback" }
-          } catch {
-            if generation == token {
-              notice = "Apple Speech fallback"
-              prepared = false
-            }
-          }
+        guard !audio.isEmpty else { throw NoSpeech() }
+        var text = ""
+        do {
+          try await warmup?.value
+          try Task.checkCancellation()
+          text = try await model.decode(audio)
+        } catch {
+          guard token == generation else { return }
+          warmup = nil
+        }
+        guard token == generation else { return }
+        if text.isEmpty {
+          notice = "Apple Speech fallback"
+          text = try await reader.value
+        } else {
+          reader.cancel()
         }
         guard token == generation else { return }
         guard !text.isEmpty else { throw NoSpeech() }
@@ -231,7 +239,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
       notice = notice.isEmpty ? "Sent to cursor" : "Sent to cursor · Apple Speech"
       preview = ""
       phase = .inserted
-      try await Task.sleep(for: .seconds(1))
+      try await Task.sleep(for: .milliseconds(180))
       if token == generation { cancel() }
     case .unavailable, .uncertain:
       preview = text

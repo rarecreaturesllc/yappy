@@ -90,23 +90,34 @@ import InputMethodKit
       if server != nil, let source = Self.source() {
         let original =
           Self.selected ? nil : TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
-        for attempt in 0..<3 {
+        for attempt in 0...3 {
           try Task.checkCancellation()
           guard token == ticket, valid(target) else { break }
           if let original {
-            if attempt > 0 && !Self.selected { break }
-            try await reconnect(source, previousSource: original, app: target, token: token)
-            try await Task.sleep(for: .milliseconds(105))
+            if attempt == 0 {
+              // Many editors connect immediately without activating yappy.
+              YapController.active = nil
+              guard TISSelectInputSource(source) == noErr else { break }
+              previous = original
+            } else {
+              guard Self.selected else { break }
+              try await reconnect(source, previousSource: original, app: target, token: token)
+            }
           }
-          for _ in 0..<10 {
+          for _ in 0..<(attempt == 0 ? 6 : 40) {
             try Task.checkCancellation()
-            guard token == ticket, valid(target), Self.selected else { break }
+            guard token == ticket, Self.selected else { break }
+            if attempt > 0 && NSApp.isActive {
+              try await Task.sleep(for: .milliseconds(8))
+              continue
+            }
+            guard valid(target) else { break }
             if let controller = YapController.active {
               let result = controller.insert(text, into: id)
               if result == .sent { return .inserted }
               if result == .uncertain { return .uncertain }
             }
-            try await Task.sleep(for: .milliseconds(20))
+            try await Task.sleep(for: .milliseconds(8))
           }
         }
       }
@@ -145,15 +156,15 @@ import InputMethodKit
     else { return }
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(field)
-    try await Task.sleep(for: .milliseconds(65))
+    try await Task.sleep(for: .milliseconds(24))
     guard token == ticket, panel.isKeyWindow, !IsSecureEventInputEnabled() else { return }
     if Self.selected && previous != nil {
       TISSelectInputSource(previousSource)
-      try await Task.sleep(for: .milliseconds(65))
+      try await Task.sleep(for: .milliseconds(24))
     }
     guard token == ticket, panel.isKeyWindow else { return }
     if TISSelectInputSource(source) == noErr { previous = previousSource }
-    try await Task.sleep(for: .milliseconds(75))
+    try await Task.sleep(for: .milliseconds(30))
   }
 
   private func valid(_ app: NSRunningApplication) -> Bool {

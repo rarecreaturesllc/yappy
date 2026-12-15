@@ -59,6 +59,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     Insertion.shared.start()
     _ = updates
     session.history = history
+    session.warmModel()
     session.showSetup = { [weak self] in self?.show() }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)

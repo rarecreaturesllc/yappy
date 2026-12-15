@@ -55,28 +55,27 @@ extension App {
     precondition(result == .unavailable)
     precondition(NSPasteboard.general.changeCount == originalClipboard)
     print("Gesture and no-target clipboard checks passed")
-    let capture = try await Capture()
+    let capture = Capture()
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: CommandLine.arguments.last!))
-    let converter = try Resampler(file.processingFormat, capture.format)
+    let converter = try Resampler(file.processingFormat, Capture.format)
+    let results = AsyncStream<Bool>.makeStream()
     let reader = Task {
-      var text = Transcript()
-      var live = false
-      for try await result in capture.module.results {
-        if !result.isFinal { live = true }
-        text.update(String(result.text.characters), final: result.isFinal)
+      try await LivePreview().transcribe(capture.pipe.stream) { _, final in
+        results.continuation.yield(final)
       }
-      return (text.text, live)
     }
-    try await capture.analyzer.start(inputSequence: capture.pipe.stream)
     let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 2048)!
     while file.framePosition < file.length {
       try file.read(into: b, frameCount: 2048)
       let converted = try converter.convert(b)
-      capture.pipe.continuation.yield(AnalyzerInput(buffer: converted))
+      try capture.append(converted)
     }
     capture.stop()
-    try await capture.analyzer.finalizeAndFinishThroughEndOfInput()
-    let (text, live) = try await reader.value
+    let audio = try capture.audio()
+    precondition(audio.count > 16000)
+    let text = try await reader.value
+    results.continuation.finish()
+    let live = await results.stream.contains(false)
     print("Live results", live, "Final", text)
     let words = text.lowercased()
     guard words.contains("tuesday"), live,
