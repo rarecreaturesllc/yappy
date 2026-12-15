@@ -170,30 +170,62 @@ final class Resampler {
 
 // Preview runs independently. Its startup must never gate the microphone or Parakeet.
 final class LivePreview {
-  let analyzer: SpeechAnalyzer
-  let module: SpeechTranscriber
-  let format: AVAudioFormat
+  enum Mode { case warmup, live, replay }
+  private enum Recognizer {
+    case dictation(DictationTranscriber)
+    case speech(SpeechTranscriber)
 
-  init() async throws {
-    try Task.checkCancellation()
+    var module: any SpeechModule {
+      switch self {
+      case .dictation(let dictation): dictation
+      case .speech(let speech): speech
+      }
+    }
+  }
+  private let analyzer: SpeechAnalyzer
+  private let recognizer: Recognizer
+  private let format: AVAudioFormat
+
+  // The installed dictation module streams word by word. Keep the regular
+  // transcriber for complete replays and Macs without dictation assets.
+  private static func choose(_ mode: Mode) async throws -> Recognizer {
+    let language = Locale(identifier: "en_US")
+    if mode != .replay,
+      let locale = await DictationTranscriber.supportedLocale(equivalentTo: language),
+      await DictationTranscriber.installedLocales.contains(locale)
+    {
+      let dictation = DictationTranscriber(
+        locale: locale, contentHints: [], transcriptionOptions: [],
+        reportingOptions: [.volatileResults], attributeOptions: [])
+      return .dictation(dictation)
+    }
     guard SpeechTranscriber.isAvailable,
-      let locale = await SpeechTranscriber.supportedLocale(
-        equivalentTo: Locale(identifier: "en_US"))
+      let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language)
     else { throw VoiceError.language }
     let speech = SpeechTranscriber(
       locale: locale, transcriptionOptions: [],
-      reportingOptions: [.volatileResults], attributeOptions: [])
+      reportingOptions: mode == .replay ? [.volatileResults] : [.volatileResults, .fastResults],
+      attributeOptions: [])
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [speech]) {
+      guard mode != .warmup else { throw VoiceError.language }
       try Task.checkCancellation()
       try await request.downloadAndInstall()
     }
+    return .speech(speech)
+  }
+
+  init(mode: Mode = .live) async throws {
     try Task.checkCancellation()
-    guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [speech])
+    recognizer = try await Self.choose(mode)
+    try Task.checkCancellation()
+    let module = recognizer.module
+    guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
     else { throw VoiceError.language }
     self.format = format
-    module = speech
-    analyzer = SpeechAnalyzer(modules: [speech])
+    analyzer = SpeechAnalyzer(
+      modules: [module], options: .init(priority: .userInitiated, modelRetention: .whileInUse))
     try await analyzer.prepareToAnalyze(in: format)
+    try Task.checkCancellation()
   }
 
   // With live text off, replay the single retained recording only if Parakeet
@@ -234,10 +266,16 @@ final class LivePreview {
     }
     let reader = Task {
       var transcript = Transcript()
-      for try await result in module.results {
+      func emit(_ text: AttributedString, _ final: Bool) throws {
         try Task.checkCancellation()
-        transcript.update(String(result.text.characters), final: result.isFinal)
-        update(transcript.text, result.isFinal)
+        transcript.update(String(text.characters), final: final)
+        update(transcript.text, final)
+      }
+      switch recognizer {
+      case .dictation(let module):
+        for try await result in module.results { try emit(result.text, result.isFinal) }
+      case .speech(let module):
+        for try await result in module.results { try emit(result.text, result.isFinal) }
       }
       return transcript.text
     }

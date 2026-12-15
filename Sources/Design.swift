@@ -465,15 +465,26 @@ struct Overlay: View {
         // The panel stays hosted between dictations. Keep it idle while hidden.
         Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
       case .preparing, .finishing:
-        HStack(spacing: 10) {
-          RecorderBrand()
-          ProgressView().controlSize(.small)
-          Text(
-            session.phase == .preparing
-              ? "Getting ready…"
-              : (session.queued ? "Next dictation queued" : "Finishing…"))
-          dismiss("Cancel")
-        }.padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 8)
+        let showText = session.phase == .finishing && liveText
+        VStack(spacing: 8) {
+          if showText && !top { transcript(follow: true).padding(.horizontal, 10).padding(.top, 6) }
+          HStack(spacing: 9) {
+            dismiss("Cancel")
+            RecorderBrand()
+            Spacer(minLength: 0)
+            Text(
+              session.phase == .preparing
+                ? "Getting ready…"
+                : (session.queued ? "Next dictation queued" : "Finishing…"))
+            Image(systemName: "circle.dotted")
+              .font(.system(size: 17, weight: .bold)).foregroundStyle(scheme.accent)
+              .symbolEffect(.rotate, options: .repeating)
+              .frame(width: 32, height: 32).accessibilityHidden(true)
+          }
+          if showText && top {
+            transcript(follow: true).padding(.horizontal, 10).padding(.bottom, 6)
+          }
+        }.padding(8).frame(width: showText || session.queued ? 390 : 326)
       }
     }
     .font(.system(size: 14, weight: .semibold, design: .rounded))

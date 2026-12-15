@@ -3,6 +3,34 @@ import Carbon.HIToolbox
 import InputBridge
 import InputMethodKit
 
+// A cached source can outlive an app replacement at the same path. Let Text
+// Input Services rebuild its registration once per installation, including a
+// reinstall of the same build. Registration alone never enables the source.
+struct SourceRegistration {
+  let url: URL
+  let build: String
+  let created: Date?
+  private static let key = "registeredInputSource"
+
+  var installed: Bool {
+    let folder = url.deletingLastPathComponent()
+    return folder.lastPathComponent == "Input Methods"
+      && folder.deletingLastPathComponent().lastPathComponent == "Library"
+  }
+
+  @discardableResult
+  func refresh(
+    force: Bool, defaults: UserDefaults = .standard, register: (URL) -> Bool
+  ) -> Bool {
+    guard installed else { return false }
+    let stamp = "\(url.path)|\(build)|\(created?.timeIntervalSince1970 ?? 0)"
+    if !force && defaults.string(forKey: Self.key) == stamp { return true }
+    guard register(url) else { return false }
+    defaults.set(stamp, forKey: Self.key)
+    return true
+  }
+}
+
 @objc(YapController) final class YapController: IMKInputController {
   static weak var active: YapController?
   private var recipient: Any?
@@ -48,6 +76,11 @@ import InputMethodKit
   private weak var lastController: YapController?
   private var reconnecting = false
   private var interrupted = false
+  private var lastRepair: ContinuousClock.Instant?
+  private let registration = SourceRegistration(
+    url: Bundle.main.bundleURL,
+    build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+    created: try? Bundle.main.bundleURL.resourceValues(forKeys: [.creationDateKey]).creationDate)
   static var identifier: String {
     Bundle.main.bundleIdentifier ?? "com.rarecreaturesllc.inputmethod.yap"
   }
@@ -55,6 +88,7 @@ import InputMethodKit
   func start() {
     if server == nil { server = YapStartServer() }
     guard activationObserver == nil else { return }
+    refreshRegistration(force: Self.source(all: true) == nil)
     activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
     ) { [weak self] notification in
@@ -80,7 +114,11 @@ import InputMethodKit
   }
 
   static func source(all: Bool = false) -> TISInputSource? {
-    let properties = [kTISPropertyBundleID as String: identifier] as CFDictionary
+    let properties =
+      [
+        kTISPropertyBundleID as String: identifier,
+        kTISPropertyInputSourceID as String: identifier,
+      ] as CFDictionary
     let list = TISCreateInputSourceList(properties, all)?.takeRetainedValue() as? [TISInputSource]
     return list?.first
   }
@@ -93,13 +131,19 @@ import InputMethodKit
   }
 
   var ready: Bool { server != nil && Self.source() != nil }
+
+  private func refreshRegistration(force: Bool) {
+    registration.refresh(force: force) { url in
+      TISRegisterInputSource(url as CFURL) == noErr && Self.source(all: true) != nil
+    }
+  }
+
   func enable() -> String {
-    let app = Bundle.main.bundleURL
-    guard app.deletingLastPathComponent().lastPathComponent == "Input Methods" else {
+    guard registration.installed else {
       return "Move yappy.app to ~/Library/Input Methods and reopen it first."
     }
-    if Self.source(all: true) == nil { TISRegisterInputSource(app as CFURL) }
-    if let input = Self.source(all: true) { TISEnableInputSource(input) }
+    refreshRegistration(force: true)
+    if Self.source() == nil, let input = Self.source(all: true) { TISEnableInputSource(input) }
     if server == nil { start() }
     return ready
       ? ""
@@ -165,7 +209,7 @@ import InputMethodKit
       case .focusChanged: "Focus changed. Click the field and retry."
       case .composing: "Finish editing the marked text, then retry."
       case .noCaret: "Click in an editable field and retry."
-      case .noConnection(let app, true): "Quit and reopen \(app), then retry."
+      case .noConnection(let app, true): "Refocus \(app) and retry, or drag the text."
       case .noConnection(let app, false): "No connection to \(app). Refocus the field and retry."
       case .unavailable: "Click a text field, then retry."
       }
@@ -207,18 +251,39 @@ import InputMethodKit
       else { return .unavailable }
       previous = original
     }
-    for attempt in 0...2 {
+    for attempt in 0...3 {
       try Task.checkCancellation()
       guard token == ticket, valid(target) else { break }
-      if attempt > 0 {
+      if attempt == 2 {
+        // An app open during installation may never have seen this source.
+        // Rebuild its registration with the user's keyboard restored, then
+        // switch directly in the editor, not in our temporary focus panel.
+        guard let original = previous, Self.selected,
+          TISSelectInputSource(original) == noErr
+        else { break }
+        previous = nil
+        YapController.active = nil
+        if lastRepair.map({ ContinuousClock.now - $0 >= .seconds(30) }) ?? true {
+          lastRepair = .now
+          refreshRegistration(force: true)
+        }
+        try await Task.sleep(for: .milliseconds(40))
+        guard token == ticket, valid(target) else { return blocked(target) }
+        guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+          CFEqual(current, original), let refreshed = Self.source(),
+          TISSelectInputSource(refreshed) == noErr
+        else { return .unavailable }
+        previous = original
+      } else if attempt > 0 {
         guard Self.selected, previous != nil || attempt == 1 else { break }
+        guard let refreshed = Self.source() else { return .unavailable }
         try await reconnect(
-          source, previousSource: previous, app: target, token: token, refresh: attempt == 2)
+          refreshed, previousSource: previous, app: target, token: token, refresh: attempt == 3)
       }
       // Give the client's activation/deactivation messages a turn on the
       // main run loop before inspecting a possibly retained connection.
       try await Task.sleep(for: .milliseconds(warm && attempt == 0 ? 4 : 8))
-      let timeout = [12, 145, 380][attempt]
+      let timeout = [12, 130, 90, 300][attempt]
       let limit = ContinuousClock.now + .milliseconds(timeout)
       repeat {
         try Task.checkCancellation()
@@ -255,10 +320,8 @@ import InputMethodKit
     try Task.checkCancellation()
     guard ticket == token else { throw CancellationError() }
     guard valid(target), Self.selected else { return blocked(target) }
-    let created = try? Bundle.main.bundleURL.resourceValues(forKeys: [.creationDateKey])
-      .creationDate
     return .disconnected(
-      name: target.localizedName, launch: target.launchDate, installation: created)
+      name: target.localizedName, launch: target.launchDate, installation: registration.created)
   }
 
   // An editor may wait for keyboard focus to return before connecting.

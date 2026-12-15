@@ -63,6 +63,8 @@ extension App {
     session.meter.levels = (0..<28).map { abs(sin(Double($0) * 0.75) * cos(Double($0) * 0.24)) }
     save(Overlay(session: session).environment(\.colorScheme, .light), "docs/live.png")
     save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/live-dark.png")
+    session.phase = .finishing
+    save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/finishing-dark.png")
     session.inputReady = true
     session.phase = .retry
     session.notice = Insertion.Outcome.noConnection(app: "ChatGPT", predatesInstall: true).message
@@ -302,13 +304,37 @@ extension App {
     let noClient = Insertion.Outcome.disconnected(
       name: "ChatGPT", launch: old, installation: installed)
     verify(noClient == .noConnection(app: "ChatGPT", predatesInstall: true))
-    verify(noClient.message.contains("reopen ChatGPT"))
+    verify(noClient.message.contains("Refocus ChatGPT"))
     verify(
       Insertion.Outcome.disconnected(name: "ChatGPT", launch: installed, installation: old)
         == .noConnection(app: "ChatGPT", predatesInstall: false))
     verify(
       Insertion.Outcome.disconnected(name: nil, launch: nil, installation: nil)
         == .noConnection(app: "the app", predatesInstall: false))
+    let suite = UUID().uuidString
+    let settings = UserDefaults(suiteName: suite)!
+    defer { settings.removePersistentDomain(forName: suite) }
+    let path = URL(fileURLWithPath: "/Library/Input Methods/yappy.app")
+    var calls = 0
+    func register(
+      _ build: String, _ date: Date, force: Bool = false, ok: Bool = true,
+      url: URL? = nil
+    ) -> Bool {
+      SourceRegistration(url: url ?? path, build: build, created: date)
+        .refresh(force: force, defaults: settings) { candidate in
+          verify(candidate == path)
+          calls += 1
+          return ok
+        }
+    }
+    verify(!register("11", old, url: URL(fileURLWithPath: "/Applications/yappy.app")))
+    verify(calls == 0)
+    verify(register("11", old) && register("11", old) && calls == 1)
+    verify(!register("12", old, ok: false) && calls == 2)
+    verify(register("12", old) && calls == 3)
+    verify(register("12", installed) && calls == 4)
+    verify(register("12", installed, force: true) && calls == 5)
+    print("Input registration, update, reinstall and failed refresh recovery passed")
     let unstable = ChangingClient()
     let empty = NSRange(location: 0, length: 0)
     let missing = NSRange(location: NSNotFound, length: NSNotFound)

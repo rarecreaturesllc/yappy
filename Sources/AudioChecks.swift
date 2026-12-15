@@ -101,7 +101,7 @@ enum AudioChecks {
   }
 
   static func replay(_ audio: [Float]) async throws {
-    try await verify(LivePreview().transcribe(audio))
+    try await verify(LivePreview(mode: .replay).transcribe(audio))
     print("Apple Speech replay passed")
   }
 

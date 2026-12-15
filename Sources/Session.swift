@@ -87,6 +87,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
   private var current: Capture?
   private var operation: Task<Void, Never>?
   private var warmup: Task<Void, Error>?
+  private var previewWarmup: Task<LivePreview, Error>?
   private var reader: Task<String, Error>?
   private var idle: Task<Void, Never>?
   private var deadline: Task<Void, Never>?
@@ -143,11 +144,20 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
   }
 
   private func releaseWhenIdle() {
+    // One unused, single-session analyzer at most. This opens no audio
+    // device and never downloads assets. Prepare again after a recording.
+    if prepared, previewWarmup == nil, !UserDefaults.standard.bool(forKey: "compact"),
+      AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    {
+      previewWarmup = Task.detached(priority: .utility) { try await LivePreview(mode: .warmup) }
+    }
     idle?.cancel()
     idle = Task {
       try? await Task.sleep(for: .seconds(300))
       if !Task.isCancelled {
         warmup = nil
+        previewWarmup?.cancel()
+        previewWarmup = nil
         await model.unload()
       }
     }
@@ -255,18 +265,27 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
         startedAt = Date()
         phase = .listening
         warmModel()
+        let preparedPreview = previewWarmup
+        previewWarmup = nil
         if liveText {
           reader = Task.detached(priority: .userInitiated) {
             [weak self = self, stream = capture.pipe.stream] in
-            let live = try await LivePreview()
+            let live: LivePreview
+            if let ready = try? await preparedPreview?.value {
+              live = ready
+            } else {
+              live = try await LivePreview()
+            }
             try Task.checkCancellation()
             return try await live.transcribe(stream) { [weak self] text, _ in
               Task { @MainActor in
                 guard let self, token == self.generation, self.phase == .listening else { return }
-                self.preview = text
+                if self.preview != text { self.preview = text }
               }
             }
           }
+        } else {
+          preparedPreview?.cancel()
         }
         deadline = Task {
           try? await Task.sleep(for: .seconds(Capture.maximumSeconds))
@@ -314,7 +333,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
           }
           try Task.checkCancellation()
           if text.isEmpty {
-            text = try await LivePreview().transcribe(audio)
+            text = try await LivePreview(mode: .replay).transcribe(audio)
           }
         } else {
           reader?.cancel()
@@ -324,6 +343,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
         deadline?.cancel()
         current = nil
         self.reader = nil
+        if !UserDefaults.standard.bool(forKey: "compact") { preview = text }
         try await insert(text, token: token, saveToHistory: true)
       } catch { if token == generation { fail(error) } }
     }

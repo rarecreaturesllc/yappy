@@ -43,7 +43,7 @@ When you finish speaking, yappy remembers the foreground app. For a new connecti
 
 yappy asks the editor for the character just before an empty selection. It adds a separating space when needed, skips existing whitespace and opening punctuation, and leaves selection replacements intact. If the editor omits context, the transcript goes in as received. The separator is never added to History. The model may add punctuation or mishear words. yappy applies no filler-word filter or rewriting.
 
-- **ChatGPT or another editor doesn’t connect** — Save any drafts. If the app was running during setup, quit it completely with ⌘Q and reopen it once. Click in the message box and choose **Retry** on the yappy panel. Closing only the window can leave the app running.
+- **ChatGPT or another editor doesn’t connect** — yappy refreshes its input source on installation and updates. If an open editor misses the change, yappy automatically tries to reconnect before showing **Retry**. Click the field and retry, or drag the words from the six dots. A host that still holds old input state may need a relaunch after saving drafts. yappy never quits another app.
 - **No text appeared** — Check the field first if delivery was uncertain. Some custom controls, protected fields and active input compositions cannot accept native insertion. For a regular field you can also drag your words from the six dots on the panel into the editor. Dismiss the panel after a successful drop. yappy does not simulate typing or paste.
 - **An editor still refers to “yap”** — Keep the current filename and reopen the editor. On older installations macOS can retain the old input source location. Sign out of macOS and back in if reopening is insufficient.
 - **Only want the dog in the menu bar?** In System Settings → Keyboard → Text Input → Edit, turn off **Show Input menu in menu bar**. This hides the macOS keyboard menu for all input sources. It leaves yappy’s dog menu available.
@@ -58,7 +58,7 @@ History stores text locally in yappy’s sandbox. Choose **Off**, **1 day** (def
 
 Press **⌘ F** in History to search. Choose **Insert**, click a text field and use the floating Insert button. The dog menu can also **Insert last dictation**. Only the explicit **Copy** button writes to your clipboard. Clipboard managers may retain copied text.
 
-Audio stays in memory. [FluidAudio](https://github.com/FluidInference/FluidAudio) runs Parakeet V3 locally. The model warms at launch and unloads after five idle minutes. Apple’s on-device SpeechAnalyzer provides the live US English preview and fallback when needed. The final Parakeet pass can finish independently of the preview. The app uses the network for model downloads and update checks. macOS may download Apple speech assets. There is no cloud transcription or yappy account.
+Audio stays in memory. [FluidAudio](https://github.com/FluidInference/FluidAudio) runs Parakeet V3 locally. The model warms at launch and unloads after five idle minutes. For a faster US English preview, yappy prepares one on-device Apple speech analyzer without opening the microphone. It uses installed dictation assets when available and otherwise requests fast partial speech results. Words stay visible during final processing. Apple Speech can also provide a fallback transcript. The final Parakeet pass can finish independently of the preview. The app uses the network for model downloads and update checks. macOS may download Apple speech assets. There is no cloud transcription or yappy account.
 
 ## Updates and development
 

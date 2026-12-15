@@ -396,7 +396,7 @@ private struct InsertionPage: View {
       detail(
         "If your text doesn’t appear", symbol: "arrow.clockwise",
         text:
-          "If an app was open during setup, quit and reopen that app once. Click the text field and choose Retry, or drag your words into the field."
+          "yappy tries to reconnect. If the field stays empty, click it and choose Retry, or drag your words into the field using the six dots."
       )
       detail(
         "Show just the dog in the menu bar", symbol: "menubar.rectangle",
