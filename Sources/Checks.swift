@@ -119,6 +119,22 @@ extension App {
         rows.map(\.action) == [#selector(App.settings), #selector(check), #selector(quit)])
       precondition(rows[1].isEnabled == enabled && rows.allSatisfy { $0.target === self })
     }
+    // Exercise the second click without activating the app or showing a dashboard.
+    let fixture = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 4, height: 4),
+      styleMask: .borderless, backing: .buffered, defer: false)
+    fixture.isReleasedWhenClosed = false
+    fixture.alphaValue = 0
+    fixture.ignoresMouseEvents = true
+    window = fixture
+    for _ in 0..<2 {
+      fixture.orderFrontRegardless()
+      precondition(fixture.isVisible && fixture.isOnActiveSpace)
+      toggleDashboard()
+      precondition(!fixture.isVisible && window === fixture)
+    }
+    window = nil
+    print("Repeated menu bar window dismissal passed")
     var motion = JawMotion()
     let now = ContinuousClock.now
     precondition(motion.update(level: 0.6, at: now + .milliseconds(70)))

@@ -80,7 +80,7 @@ final class App: NSObject, NSApplicationDelegate {
     item.button?.target = self
     item.button?.action = #selector(statusClick(_:))
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-    item.button?.toolTip = "Open yappy settings. Right-click for more options."
+    item.button?.toolTip = "Show or hide yappy settings. Right-click for more options."
     meterSubscription = session.meter.$levels.sink { [weak self] levels in
       guard let self, self.session.phase == .listening,
         !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
@@ -257,11 +257,19 @@ final class App: NSObject, NSApplicationDelegate {
     guard let event = NSApp.currentEvent,
       Self.showsMenu(event.type, modifiers: event.modifierFlags)
     else {
-      settings()
+      toggleDashboard()
       return
     }
     let menu = statusMenu(canCheck: updates.updater.canCheckForUpdates)
     NSMenu.popUpContextMenu(menu, with: event, for: button)
+  }
+
+  func toggleDashboard() {
+    if let window, window.isVisible, window.isOnActiveSpace, !window.isMiniaturized {
+      window.close()
+    } else {
+      settings()
+    }
   }
 
   func statusMenu(canCheck: Bool) -> NSMenu {

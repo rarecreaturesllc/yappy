@@ -27,7 +27,7 @@ Use local, disposable drafts in TextEdit, Safari and Firefox. Start with a known
 9. Stream a synthetic phrase in 100 ms audio chunks at real time. Measure time to first nonempty preview on cold and warm runs. Verify preview through finishing, compact mode, and final output independently.
 10. Click in the live preview and backspace a word, correct an earlier word, then dictate a second phrase. Check that the first correction survives in the field and History. Clear everything and finish. Verify zero new entries and no insertion.
 11. Use a local native test editor that counts Return actions and has no send or network capability. Enable Submit on Return. Verify exactly one insertion before a single Return when the paper plane appears. Check keypad Enter separately. Confirm that Escape, the checkmark, editing the live words, retries, switching apps and slow recognition never send. Verify browser fields remain insert-only. Restore the original preference.
-12. Click the dog to open Settings. Verify right-click and Control-click show only Settings, Check for Updates and Quit yappy, then verify a normal click still opens Settings. Check jaw movement with speech, silence and Reduce Motion. Confirm the checkmark is visible on the first frame and that only a filled plane indicates Submit on Return is available.
+12. Click the dog to open Settings, click again to close the window, then click once more to reopen it. Verify right-click and Control-click show only Settings, Check for Updates and Quit yappy, then verify a normal click still opens Settings. Check jaw movement with speech, silence and Reduce Motion. Confirm the checkmark is visible on the first frame and that only a filled plane indicates Submit on Return is available.
 
 ## Browser insertion
 

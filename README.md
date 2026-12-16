@@ -11,7 +11,7 @@
 1. Extract the signed, notarized ZIP. In Finder, press ⇧⌘G and enter `~/Library/Input Methods/`. Put **yappy.app** there before opening it. Keep one copy and keep that filename.
 2. Open yappy. Download Parakeet V3 once. In **Insertion**, choose **Enable input source** and review the macOS prompt. If macOS hasn't discovered yappy yet, sign out and back in, then try again.
 3. Leave your usual keyboard selected. Click a text field in an unsent draft, press **⌥ Space**, allow microphone access on first use, and speak when the waveform appears.
-4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. Click the menu bar dog to open **Settings**. Right-click or Control-click it for **Settings**, **Check for Updates** and **Quit yappy**.
+4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. Click the menu bar dog to open **Settings**. Click it again to close the window. Right-click or Control-click it for **Settings**, **Check for Updates** and **Quit yappy**.
 
 Speak when the waveform appears. The menu bar dog moves its jaw in time with your voice unless Reduce Motion is on. The checkmark finishes dictation and the × discards it. By default, Return finishes dictation. Pressing Return again in a chat app can send the message.
 
