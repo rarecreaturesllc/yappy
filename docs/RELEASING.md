@@ -47,3 +47,9 @@ The app’s stable bundle ID, connection name and Sparkle keychain account retai
 4. Review the generated feed and confirm older entries still refer to their original URLs. Commit the versioned source, publish the corresponding `vX.Y.Z` GitHub release and attach the exact verified ZIP.
 5. Download that public asset again. Run `swift scripts/verify-update.swift /path/to/generated/appcast.xml /path/to/downloaded.zip` and compare the SHA-256 value with the prepared archive. A changed ZIP needs a new signature.
 6. Publish the generated `appcast.xml` to the repository root on `main` only after the public download verifies. Fetch the feed from the URL in `Info.plist` and verify it again. Check for Updates from the previous version, install, and check the installed version, signature, keyboard registration and menu bar.
+
+## Website disk image
+
+After verifying the signed update ZIP, run `./scripts/installer.sh /path/to/yappy-VERSION.zip` with the same signing environment as prepare-release.sh. This uses the ZIP unchanged, tests installation in a temporary Library, and signs and notarizes the installer disk image in `.build/out/`. Keep the ZIP for Sparkle.
+
+Mount the image and check Install yappy.app with Gatekeeper. Publish the DMG under /downloads/ on both sites and update the yappy pages to point to the new filename. Check the live SHA-256 against the local image.
