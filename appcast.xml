@@ -6,6 +6,22 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.4</title>
+            <pubDate>Wed, 16 Dec 2026 11:01:47 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>20</sparkle:version>
+            <sparkle:shortVersionString>0.5.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Drag the dog, yappy name or waveform while speaking to move the recorder. It remembers where you put it. Light backgrounds now show a softer edge without a dark outline.
+
+To hide the macOS keyboard icon, choose Insertion → Open Text Input Settings and turn off “Show Input menu in menu bar” for all keyboards.
+
+For a new installation, open the DMG, double-click Install yappy and choose Install.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.4/yappy-0.5.4.zip" length="4336684" type="application/octet-stream" sparkle:edSignature="0bKfWvAWv0I3tm9s92Kw3ujw6Sg/9eGQovjaUu1aebfI05SwS0quEPh1WGwYNtj+cdYrS3DWJzBX5sRR7HX9CQ=="/>
+        </item>
+        <item>
             <title>0.5.3</title>
             <pubDate>Wed, 16 Dec 2026 09:37:49 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
