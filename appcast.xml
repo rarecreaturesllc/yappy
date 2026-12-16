@@ -6,6 +6,20 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.4.4</title>
+            <pubDate>Tue, 15 Dec 2026 18:12:39 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>0.4.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[The recorder now disappears as soon as your words are inserted. The brief “Sent to cursor” checkmark is gone in every app, including ChatGPT.
+
+If yappy can’t confirm an insertion, it still keeps your text available for Retry.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.4/yappy-0.4.4.zip" length="4266720" type="application/octet-stream" sparkle:edSignature="gPtEMzflcaEz10jTDsNUbc0yTHGa64UYdAnJrcyFBkvqRvcy7+x5AHoXerx4LoNrwsf6e8XA5di59FYkGM+mCA=="/>
+        </item>
+        <item>
             <title>0.4.3</title>
             <pubDate>Tue, 15 Dec 2026 17:11:05 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
