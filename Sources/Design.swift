@@ -458,9 +458,6 @@ struct Overlay: View {
       case .listening: recording
       case .retry: retry
       case .error: error
-      case .inserted:
-        Label(session.notice, systemImage: "checkmark.circle.fill")
-          .padding(.horizontal, 17).frame(height: 46)
       case .ready, .loading:
         // The panel stays hosted between dictations. Keep it idle while hidden.
         Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)

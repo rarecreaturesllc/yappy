@@ -4,7 +4,7 @@ import FluidAudio
 import Speech
 import SwiftUI
 
-enum Phase { case ready, loading, preparing, listening, finishing, inserted, retry, error }
+enum Phase { case ready, loading, preparing, listening, finishing, retry, error }
 
 // Waveform updates should never redraw the dashboard or all of History.
 @MainActor final class Meter: ObservableObject {
@@ -326,7 +326,6 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
         }
         guard token == generation else { return }
         if text.isEmpty {
-          notice = "Apple Speech fallback"
           if let reader {
             // A late preview or dropped buffer must never become a partial result.
             text = (try? await reader.value) ?? ""
@@ -365,19 +364,16 @@ enum Phase { case ready, loading, preparing, listening, finishing, inserted, ret
     let outcome = try await Insertion.shared.deliver(text)
     guard token == generation else { return }
     if saveToHistory { stagedEntry = history?.add(text) }
+    completeInsertion(outcome, text: text)
+  }
+
+  func completeInsertion(_ outcome: Insertion.Outcome, text: String) {
     switch outcome {
     case .inserted:
-      stagedEntry = nil
-      if gesture.resume(at: ProcessInfo.processInfo.systemUptime) {
-        cancel(preservingPress: true)
-        begin()
-        return
-      }
-      notice = notice.isEmpty ? "Sent to cursor" : "Sent to cursor · Apple Speech"
-      preview = ""
-      phase = .inserted
-      try await Task.sleep(for: .milliseconds(180))
-      if token == generation { cancel() }
+      // The text in the editor is the confirmation. Dismiss in this turn.
+      let resume = gesture.resume(at: ProcessInfo.processInfo.systemUptime)
+      cancel(preservingPress: resume)
+      if resume { begin() }
     case .unavailable, .uncertain, .secure, .focusChanged, .noCaret, .composing, .noConnection:
       retryTitle = "Retry"
       gesture.reset()

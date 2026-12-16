@@ -159,6 +159,7 @@ extension App {
   func testAudio() async throws {
     try testHistory()
     testGestures()
+    testInsertionFeedback()
     try AudioChecks.run()
     let originalClipboard = NSPasteboard.general.changeCount
     let result = try await Insertion.shared.deliver("Um, I, I said café.")
@@ -195,6 +196,33 @@ extension App {
 }
 
 extension App {
+  func testInsertionFeedback() {
+    let session = Session()
+    session.prepared = false
+    let text = "A sample dictation."
+    var phases: [Phase] = []
+    session.changed = { [unowned session] in phases.append(session.phase) }
+    session.preview = text
+    session.phase = .finishing
+    session.completeInsertion(.inserted, text: text)
+    precondition(phases == [.finishing, .ready])
+    precondition(session.preview.isEmpty && session.notice.isEmpty)
+    precondition(Insertion.Outcome.inserted.message.isEmpty)
+
+    for outcome in [Insertion.Outcome.uncertain, .noCaret, .focusChanged, .secure] {
+      phases.removeAll()
+      session.phase = .finishing
+      session.completeInsertion(outcome, text: text)
+      precondition(session.phase == .retry && session.preview == text)
+      precondition(!session.notice.isEmpty && session.notice == outcome.message)
+      session.phase = .finishing
+      session.completeInsertion(.inserted, text: text)
+      precondition(phases == [.finishing, .retry, .finishing, .ready])
+      precondition(session.preview.isEmpty && session.notice.isEmpty)
+    }
+    print("Immediate dismissal after insertion and visible recovery on failure passed")
+  }
+
   func testHistory() throws {
     let id = UUID().uuidString
     let dir = URL.temporaryDirectory.appending(path: id)

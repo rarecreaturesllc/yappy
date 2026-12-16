@@ -203,7 +203,7 @@ struct SourceRegistration {
 
     var message: String {
       switch self {
-      case .inserted: "Sent to cursor"
+      case .inserted: ""
       case .uncertain: "Check the field. Retry inserts the full text."
       case .secure: "Choose a non-secure text field."
       case .focusChanged: "Focus changed. Click the field and retry."

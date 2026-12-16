@@ -50,7 +50,7 @@ struct GestureState {
     case .listening, .preparing:
       active = nil
       return .finish
-    case .ready, .inserted, .retry, .error:
+    case .ready, .retry, .error:
       active = press
       return .start
     case .finishing:
