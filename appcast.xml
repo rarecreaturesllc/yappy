@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.2</title>
+            <pubDate>Tue, 15 Dec 2026 19:50:02 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>18</sparkle:version>
+            <sparkle:shortVersionString>0.5.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Click the menu bar dog to open Settings. Click again to close the window. Right-click or Control-click still opens the menu.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.2/yappy-0.5.2.zip" length="4324754" type="application/octet-stream" sparkle:edSignature="FF8n4WIyG4na9rkfc8p2Fpf985SMNQKqOcVIhr9YhzfDPrtxmB/iCRwBhMRykon6o6PPlxoWDd67oRtJ/wvoDQ=="/>
+        </item>
+        <item>
             <title>0.5.1</title>
             <pubDate>Tue, 15 Dec 2026 19:44:16 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
