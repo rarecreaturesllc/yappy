@@ -194,6 +194,7 @@ struct Home: View {
   @ObservedObject var session: Session
   @AppStorage("hold") private var hold = false
   @AppStorage("adaptiveHold") private var auto = false
+  @AppStorage(ReturnKey.setting) private var submitOnReturn = false
   @State private var shortcutRetried = false
 
   private var downloading: Bool { session.phase == .loading }
@@ -322,9 +323,13 @@ struct Home: View {
 
   private var shortcuts: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("Click a text field, then use these shortcuts.")
-        .font(.system(size: 14, weight: .medium)).foregroundStyle(scheme.detail)
-        .padding(.bottom, 10)
+      Text(
+        submitOnReturn
+          ? "Return can send when the paper plane appears."
+          : "Click a text field, then use these shortcuts."
+      )
+      .font(.system(size: 14, weight: .medium)).foregroundStyle(scheme.detail)
+      .padding(.bottom, 10)
       shortcut(
         auto ? "Press or hold to talk" : (hold ? "Hold to talk" : "Start talking"),
         symbol: "mic"
@@ -450,6 +455,8 @@ struct Overlay: View {
   @AppStorage("top") private var top = false
   @ObservedObject var session: Session
 
+  var interactive = true
+  @State private var hovering = false
   private var liveText: Bool { !compact && !session.preview.isEmpty }
 
   var body: some View {
@@ -493,12 +500,26 @@ struct Overlay: View {
   }
 
   private var recording: some View {
-    let expanded = liveText || session.keysUnavailable
+    let showEditor = liveText || session.hasEdits
+    let expanded = showEditor || session.keysUnavailable
     return VStack(spacing: 8) {
       if top { controls }
       if expanded {
         VStack(alignment: .leading, spacing: 5) {
-          if liveText { transcript(follow: true) }
+          if showEditor {
+            if interactive {
+              TranscriptEditor(session: session, text: session.preview)
+                .frame(maxWidth: .infinity)
+                .background(
+                  RoundedRectangle(cornerRadius: 7).fill(hovering ? scheme.wash : .clear)
+                    .padding(-3)
+                )
+                .onHover { hovering = $0 }
+                .help("Click to edit while you speak.")
+            } else {
+              transcript(follow: true)
+            }
+          }
           if session.keysUnavailable {
             Text("Some shortcuts are unavailable. Use the buttons.")
               .font(.system(size: 12, weight: .medium)).foregroundStyle(scheme.detail)
@@ -520,6 +541,11 @@ struct Overlay: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(listening ? "yappy" : "yappy, waiting for microphone")
       Waveform(meter: session.meter)
+      if session.returnArmed {
+        Image(systemName: "paperplane.fill").foregroundStyle(scheme.highlight)
+          .accessibilityLabel("Submit on Return")
+          .help("Return also performs the field’s normal action. The checkmark only inserts.")
+      }
       HStack(spacing: 5) {
         Circle().fill(listening ? scheme.critical : scheme.detail.opacity(0.5))
           .frame(width: 7, height: 7)

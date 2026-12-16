@@ -12,6 +12,11 @@ private final class ChangingClient: NSObject {
   var marks = [NSRange(location: NSNotFound, length: 0)]
   var commits = 0
   var target = "test.editor"
+  var echo: String?
+  @objc func attributedSubstringFromRange(_ range: NSRange) -> NSAttributedString? {
+    guard let echo, range.location == 0, range.length == echo.utf16.count else { return nil }
+    return NSAttributedString(string: echo)
+  }
   @objc func bundleIdentifier() -> String { target }
   @objc func selectedRange() -> NSRange {
     carets.count > 1 ? carets.removeFirst() : carets[0]
@@ -62,14 +67,22 @@ extension App {
     session.preview = "Let’s grab coffee tomorrow and walk the dogs before our first meeting."
     session.startedAt = Date().addingTimeInterval(-8)
     session.meter.levels = (0..<28).map { abs(sin(Double($0) * 0.75) * cos(Double($0) * 0.24)) }
-    save(Overlay(session: session).environment(\.colorScheme, .light), "docs/live.png")
-    save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/live-dark.png")
+    save(
+      Overlay(session: session, interactive: false).environment(\.colorScheme, .light),
+      "docs/live.png")
+    save(
+      Overlay(session: session, interactive: false).environment(\.colorScheme, .dark),
+      ".build/live-dark.png")
     session.phase = .finishing
-    save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/finishing-dark.png")
+    save(
+      Overlay(session: session, interactive: false).environment(\.colorScheme, .dark),
+      ".build/finishing-dark.png")
     session.inputReady = true
     session.phase = .retry
     session.notice = Insertion.Outcome.noConnection(app: "ChatGPT", predatesInstall: true).message
-    save(Overlay(session: session).environment(\.colorScheme, .dark), ".build/retry-dark.png")
+    save(
+      Overlay(session: session, interactive: false).environment(\.colorScheme, .dark),
+      ".build/retry-dark.png")
     session.phase = .ready
     session.shortcut = false
     session.shortcutIssue = "Control–Option–Space is unavailable. Choose another shortcut."
@@ -167,6 +180,7 @@ extension App {
     try testHistory()
     testGestures()
     testInsertionFeedback()
+    try testLiveEdits()
     try AudioChecks.run()
     let originalClipboard = NSPasteboard.general.changeCount
     let result = try await Insertion.shared.deliver("Um, I, I said café.")
@@ -386,6 +400,29 @@ extension App {
     unstable.marks = [missing]
     verify(YapInsert(unstable, "test.editor", "text") { true } == .sent)
     verify(unstable.commits == 1)
+    verify(!YapCanReceiveReturn(nil, "test.editor"))
+    verify(!YapCanReceiveReturn(unstable, "wrong.app"))
+    verify(YapCanReceiveReturn(unstable, "test.editor"))
+    unstable.marks = [some]
+    verify(!YapCanReceiveReturn(unstable, "test.editor"))
+    unstable.marks = [missing]
+    unstable.carets = [missing]
+    verify(!YapCanReceiveReturn(unstable, "test.editor"))
+    let accepted = NSRange(location: 4, length: 0)
+    for echo: String? in [nil, "ot", "oops", "text"] {
+      unstable.carets = [empty, empty, accepted]
+      unstable.echo = echo
+      let before = unstable.commits
+      let result = YapInsertForReturn(unstable, "test.editor", "text") { true }
+      verify(result == (echo == "text" ? .sent : .uncertain))
+      verify(unstable.commits == before + 1)
+    }
+    unstable.carets = [empty, empty, accepted, empty]
+    verify(YapInsertForReturn(unstable, "test.editor", "text") { true } == .uncertain)
+    unstable.carets = [empty, empty, accepted]
+    unstable.marks = [missing, missing, some]
+    verify(YapInsertForReturn(unstable, "test.editor", "text") { true } == .uncertain)
+    print("Return rejected for missing, mismatched, clipped, moved and marked text")
     let safari = ChangingClient()
     safari.target = "com.apple.Safari"
     let word = "Hi 🌳"
@@ -420,7 +457,14 @@ extension App {
     }
     controller.activateServer(proxy)
     verify(YapController.active === controller)
+    verify(controller.recognizedEvents(proxy) == 0)
+    verify(controller.acceptsReturn(in: "test.editor"))
+    verify(!controller.acceptsReturn(in: "wrong.app"))
     let before = NSPasteboard.general.changeCount
+    editor.string = "Hello"
+    editor.setSelectedRange(NSRange(location: 5, length: 0))
+    verify(YapInsertForReturn(proxy, "test.editor", "🌍") { true } == .sent)
+    verify(editor.string == "Hello 🌍")
     editor.string = "Hello world"
     editor.setSelectedRange(NSRange(location: 6, length: 0))
     verify(controller.insert("dear ", into: "test.editor") == .sent)

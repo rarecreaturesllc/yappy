@@ -3,8 +3,50 @@ import Carbon.HIToolbox
 import FluidAudio
 import Speech
 import SwiftUI
+import Synchronization
 
 enum Phase { case ready, loading, preparing, listening, finishing, retry, error }
+
+// Speech can revise its entire current phrase. The user owns the words
+// they've corrected, including an intentional deletion of every word.
+struct DictationDraft {
+  private(set) var prefix: String?
+  private(set) var speech = ""
+
+  var edited: Bool { prefix != nil }
+  var text: String { joining(speech) }
+
+  mutating func recognize(_ words: String) { speech = words }
+
+  // Start a fresh segment only when an edit commits recognized words.
+  // Typing several characters must not restart recognition for every key.
+  mutating func edit(_ value: String, replacing range: NSRange? = nil) -> Bool {
+    let before = text
+    if value == before { return false }
+    // When a word occurs twice, its spelling alone cannot tell us which
+    // occurrence was deleted. Use the editor's original UTF-16 range.
+    if edited, !speech.isEmpty, value.hasSuffix(speech),
+      range.map({ NSMaxRange($0) <= before.utf16.count - speech.utf16.count })
+        ?? !before.hasPrefix(value)
+    {
+      self.prefix = String(value.dropLast(speech.count))
+      return false
+    }
+    let cut = !speech.isEmpty
+    prefix = value
+    speech = ""
+    return cut
+  }
+
+  func joining(_ words: String) -> String {
+    guard let prefix, let last = prefix.last else { return words }
+    guard let first = words.first else { return prefix }
+    let spaced =
+      !last.isWhitespace && !first.isWhitespace
+      && !"([{“‘/-".contains(last) && !".,!?;:%…)]}”’/-".contains(first)
+    return prefix + (spaced ? " " : "") + words
+  }
+}
 
 // Waveform updates should never redraw the dashboard or all of History.
 @MainActor final class Meter: ObservableObject {
@@ -25,6 +67,10 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
 @MainActor final class Session: ObservableObject {
   @Published var phase: Phase = .ready { didSet { changed() } }
   @Published var preview = ""
+  private var draft = DictationDraft()
+  private var segment = 0
+  var hasEdits: Bool { draft.edited }
+  var endEditing: () -> Void = {}
   @Published var notice = ""
   let meter = Meter()
   @Published var startedAt: Date?
@@ -65,6 +111,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
   @Published var prepared = AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory())
   @Published var progress = 0
   @Published var keysUnavailable = false
+  @Published var returnArmed = false
   var history: History? {
     didSet {
       oldValue?.didPrune = nil
@@ -164,6 +211,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
   }
 
   func cancel(preservingPress: Bool = false) {
+    endEditing()
     Insertion.shared.reset()
     generation += 1
     releaseWhenIdle()
@@ -182,6 +230,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
     recover = nil
     retryTitle = "Retry"
     stagedEntry = nil
+    draft = DictationDraft()
     preview = ""
     notice = ""
     phase = .ready
@@ -265,27 +314,11 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
         startedAt = Date()
         phase = .listening
         warmModel()
-        let preparedPreview = previewWarmup
-        previewWarmup = nil
         if liveText {
-          reader = Task.detached(priority: .userInitiated) {
-            [weak self = self, stream = capture.pipe.stream] in
-            let live: LivePreview
-            if let ready = try? await preparedPreview?.value {
-              live = ready
-            } else {
-              live = try await LivePreview()
-            }
-            try Task.checkCancellation()
-            return try await live.transcribe(stream) { [weak self] text, _ in
-              Task { @MainActor in
-                guard let self, token == self.generation, self.phase == .listening else { return }
-                if self.preview != text { self.preview = text }
-              }
-            }
-          }
+          startPreview(capture)
         } else {
-          preparedPreview?.cancel()
+          previewWarmup?.cancel()
+          previewWarmup = nil
         }
         deadline = Task {
           try? await Task.sleep(for: .seconds(Capture.maximumSeconds))
@@ -295,8 +328,60 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
     }
   }
 
-  private func finish() {
-    guard let capture = current, phase == .listening else { return }
+  private func startPreview(_ capture: Capture) {
+    let token = generation
+    segment += 1
+    let part = segment
+    let preparedPreview = previewWarmup
+    previewWarmup = nil
+    reader?.cancel()
+    reader = Task.detached(priority: .userInitiated) {
+      [weak self, stream = capture.pipe.stream] in
+      let live: LivePreview
+      if let ready = try? await preparedPreview?.value {
+        live = ready
+      } else {
+        live = try await LivePreview()
+      }
+      try Task.checkCancellation()
+      return try await live.transcribe(stream) { [weak self] text, _ in
+        Task { @MainActor in
+          guard let self, token == self.generation, part == self.segment,
+            self.phase == .listening
+          else { return }
+          self.receivePreview(text)
+        }
+      }
+    }
+  }
+
+  func receivePreview(_ text: String) {
+    guard phase == .listening, text != draft.speech else { return }
+    draft.recognize(text)
+    preview = draft.text
+  }
+
+  func editPreview(_ text: String, replacing range: NSRange? = nil) {
+    guard phase == .listening, text != preview else { return }
+    if draft.edit(text, replacing: range), let current {
+      current.continueAfterEdit()
+      startPreview(current)
+    }
+    preview = text
+  }
+
+  // InputMethodKit needs a synchronous answer for this particular key.
+  // If final recognition is slow, consume the key and finish the same task
+  // normally. Never send an interim preview or replay Return later.
+  func finishWithReturn(_ insert: @escaping (String) -> Insertion.Outcome) -> Bool {
+    guard returnArmed else { return false }
+    return finish(submitting: insert)
+  }
+
+  @discardableResult
+  private func finish(submitting submit: ((String) -> Insertion.Outcome)? = nil) -> Bool {
+    guard let capture = current, phase == .listening else { return false }
+    endEditing()
     let reader = self.reader
     let token = generation
     Insertion.shared.captureTarget()
@@ -305,39 +390,90 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
     observer = nil
     deadline?.cancel()
     capture.stop()
-    Insertion.shared.prepareForDelivery()
+    if submit == nil { Insertion.shared.prepareForDelivery() }
     if UserDefaults.standard.bool(forKey: "sounds") { NSSound(named: "Pop")?.play() }
     deadline = Task {
       try? await Task.sleep(for: .seconds(60))
       if !Task.isCancelled && generation == token { fail(VoiceError.audio) }
     }
-    operation = Task {
+    let audio: [Float]
+    do {
+      audio = try capture.audio()
+      guard !audio.isEmpty || draft.edited else { throw NoSpeech() }
+    } catch {
+      fail(error)
+      return false
+    }
+    let ready = submit == nil ? nil : ReturnResult()
+    let decode = Task.detached(priority: .userInitiated) { [model, warmup] in
       do {
-        let audio = try capture.audio()
-        guard !audio.isEmpty else { throw NoSpeech() }
-        var text = ""
-        do {
+        var words = ""
+        if !audio.isEmpty {
           try await warmup?.value
           try Task.checkCancellation()
-          text = try await model.decode(audio)
+          words = try await model.decode(audio)
+        }
+        ready?.publish(words)
+        return words
+      } catch {
+        ready?.publish(nil)
+        throw error
+      }
+    }
+    if let submit, let words = ready?.take(), !words.isEmpty || audio.isEmpty,
+      token == generation, phase == .finishing
+    {
+      reader?.cancel()
+      let text = finalText(words)
+      if text.isEmpty {
+        resumeOrDismiss()
+        return false
+      }
+      let outcome = submit(text)
+      guard token == generation, phase == .finishing else { return false }
+      deadline?.cancel()
+      current = nil
+      self.reader = nil
+      stagedEntry = history?.add(text)
+      completeInsertion(outcome, text: text)
+      return outcome == .inserted
+    }
+    operation = Task {
+      do {
+        var text = ""
+        do {
+          text = try await withTaskCancellationHandler {
+            try await decode.value
+          } onCancel: {
+            decode.cancel()
+          }
         } catch {
           guard token == generation else { return }
           warmup = nil
         }
         guard token == generation else { return }
-        if text.isEmpty {
+        if text.isEmpty && !audio.isEmpty {
           if let reader {
             // A late preview or dropped buffer must never become a partial result.
             text = (try? await reader.value) ?? ""
           }
           try Task.checkCancellation()
           if text.isEmpty {
-            text = try await LivePreview(mode: .replay).transcribe(audio)
+            do {
+              text = try await LivePreview(mode: .replay).transcribe(audio)
+            } catch {
+              if !draft.edited { throw error }
+            }
           }
         } else {
           reader?.cancel()
         }
         guard token == generation else { return }
+        text = finalText(text)
+        if text.isEmpty && draft.edited {
+          resumeOrDismiss()
+          return
+        }
         guard !text.isEmpty else { throw NoSpeech() }
         deadline?.cancel()
         current = nil
@@ -346,6 +482,13 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
         try await insert(text, token: token, saveToHistory: true)
       } catch { if token == generation { fail(error) } }
     }
+    return false
+  }
+
+  private func finalText(_ words: String) -> String {
+    guard draft.edited else { return words }
+    return draft.joining(words.isEmpty ? draft.speech : words)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   func retryInsertion() {
@@ -371,9 +514,7 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
     switch outcome {
     case .inserted:
       // The text in the editor is the confirmation. Dismiss in this turn.
-      let resume = gesture.resume(at: ProcessInfo.processInfo.systemUptime)
-      cancel(preservingPress: resume)
-      if resume { begin() }
+      resumeOrDismiss()
     case .unavailable, .uncertain, .secure, .focusChanged, .noCaret, .composing, .noConnection:
       retryTitle = "Retry"
       gesture.reset()
@@ -385,8 +526,31 @@ enum Phase { case ready, loading, preparing, listening, finishing, retry, error 
       releaseWhenIdle()
     }
   }
+
+  private func resumeOrDismiss() {
+    let resume = gesture.resume(at: ProcessInfo.processInfo.systemUptime)
+    cancel(preservingPress: resume)
+    if resume { begin() }
+  }
 }
 
 struct NoSpeech: LocalizedError {
   var errorDescription: String? { "No speech detected. Try speaking closer to your microphone." }
+}
+
+// Wait only during an opt-in physical Return callback. No nested run loop,
+// retry or delayed key event. The normal finish path never waits on a lock.
+private final class ReturnResult: Sendable {
+  private let text = Mutex<String?>(nil)
+  private let available = DispatchSemaphore(value: 0)
+
+  func publish(_ result: String?) {
+    text.withLock { $0 = result }
+    available.signal()
+  }
+
+  func take() -> String? {
+    guard available.wait(timeout: .now() + .milliseconds(180)) == .success else { return nil }
+    return text.withLock { $0 }
+  }
 }

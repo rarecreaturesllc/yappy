@@ -83,15 +83,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.menu = NSMenu()
     item.menu?.delegate = self
-    panel = NSPanel(
-      contentRect: NSRect(x: 0, y: 0, width: 414, height: 174),
-      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    panel.isOpaque = false
-    panel.backgroundColor = .clear
-    panel.level = .statusBar
-    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-    panel.hidesOnDeactivate = false
-    panel.contentView = NSHostingView(rootView: Overlay(session: session))
+    panel = RecorderPanel(session: session)
+    ReturnKey.shared.changed = { [weak self] in self?.updateTemporaryKeys() }
     session.changed = { [weak self] in self?.update() }
     register()
     update()
@@ -200,7 +193,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let recording = session.phase == .listening || session.phase == .preparing
     var unavailable = false
     for (id, code) in [(UInt32(2), kVK_Return), (3, kVK_ANSI_KeypadEnter), (4, kVK_Escape)] {
-      let required = recording || (id == 4 && session.phase == .finishing)
+      let required =
+        id == 4
+        ? recording || session.phase == .finishing : recording && !session.returnArmed
       if required && temporary[id] == nil {
         var key: EventHotKeyRef?
         let result = RegisterEventHotKey(
@@ -220,6 +215,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func update() {
     let recording = session.phase == .listening
+    if recording { ReturnKey.shared.start(session) } else { ReturnKey.shared.stop() }
     updateTemporaryKeys()
     item.button?.image = dog
     item.button?.title = recording ? " •" : ""

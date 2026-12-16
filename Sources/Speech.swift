@@ -300,8 +300,13 @@ final class Capture {
     standardFormatWithSampleRate: Double(DictationAudio.rate), channels: 1)!
   let engine = AVAudioEngine()
   // Bound the startup backlog if speech assets are unavailable or slow to load.
-  let pipe = AsyncThrowingStream<AVAudioPCMBuffer, Error>.makeStream(
-    bufferingPolicy: .bufferingOldest(256))
+  private static func makePipe() -> (
+    stream: AsyncThrowingStream<AVAudioPCMBuffer, Error>,
+    continuation: AsyncThrowingStream<AVAudioPCMBuffer, Error>.Continuation
+  ) {
+    AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingOldest(256))
+  }
+  private(set) var pipe = Capture.makePipe()
   private let preview: Bool
   private var converter: Resampler?
   private var tapped = false
@@ -316,6 +321,19 @@ final class Capture {
     // Reserve virtual capacity once. Growing the array on the tap thread can
     // copy many MB midway through a long recording. Leave room for a final tap.
     samples.reserveCapacity(DictationAudio.rate * (Self.maximumSeconds + 1))
+  }
+
+  // A manual correction commits the visible words. Switch both recognizers
+  // to the same new audio boundary without interrupting the microphone.
+  @MainActor func continueAfterEdit() {
+    let next = Self.makePipe()
+    let previous = lock.withLock {
+      let previous = pipe.continuation
+      pipe = next
+      samples.removeAll(keepingCapacity: true)
+      return previous
+    }
+    previous.finish()
   }
 
   @MainActor func start(level: @escaping @Sendable (Double) -> Void) throws {

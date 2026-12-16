@@ -191,7 +191,7 @@ private struct Setting: View {
           Circle().fill(value ? scheme.onAccent : .white).padding(3).shadow(
             color: ink.opacity(0.12), radius: 1, y: 1)
         }
-      }.frame(height: 34).contentShape(Rectangle())
+      }.frame(height: 31).contentShape(Rectangle())
     }
     .buttonStyle(Pressable())
     .accessibilityRepresentation { Toggle(title, isOn: $value) }
@@ -224,6 +224,7 @@ private struct Preferences: View {
   @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("hold") private var hold = false
   @AppStorage("adaptiveHold") private var auto = false
+  @AppStorage(ReturnKey.setting) private var submitOnReturn = false
   @AppStorage("sounds") private var sounds = false
   @AppStorage("compact") private var compact = false
   @AppStorage("top") private var top = false
@@ -260,9 +261,19 @@ private struct Preferences: View {
       }
       .disabled(session.busy)
       .accessibilityElement(children: .contain).accessibilityLabel("Shortcut behavior")
-      Text(session.shortcutIssue ?? mode.hint)
-        .foregroundStyle(session.shortcutIssue == nil ? scheme.detail : scheme.critical)
-        .fixedSize(horizontal: false, vertical: true).padding(.top, 7).padding(.bottom, 6)
+      Text(
+        session.shortcutIssue
+          ?? (submitOnReturn
+            ? "Return sends when the paper plane appears."
+            : mode.hint)
+      )
+      .foregroundStyle(session.shortcutIssue == nil ? scheme.detail : scheme.critical)
+      .fixedSize(horizontal: false, vertical: true).padding(.top, 7).padding(.bottom, 6)
+      Setting("Submit on Return", symbol: "paperplane", $submitOnReturn)
+        .help(
+          "Return can send a message or start a new line in compatible apps. Browsers and the dictation shortcut only insert."
+        )
+        .disabled(session.busy)
       Setting("Play sound on stop", symbol: "speaker.wave.2", $sounds)
       Setting("Hide live text", symbol: "text.bubble", $compact)
         .help("Skip live transcription and show only the timer and waveform while you speak.")

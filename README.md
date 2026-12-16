@@ -13,11 +13,21 @@
 3. Leave your usual keyboard selected. Click a text field in an unsent draft, press **⌥ Space**, allow microphone access on first use, and speak when the waveform appears.
 4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. The dog in the menu bar also starts and finishes dictation.
 
-The small recorder with the dog, **yappy**, a timer and a waveform is yappy. Speak while it’s visible. The checkmark finishes dictation and the × discards it. Return finishes dictation only while the recorder is listening. Pressing Return again in a chat app can send the message.
+The small recorder with the dog, **yappy**, a timer and a waveform is yappy. Speak while it’s visible. The checkmark finishes dictation and the × discards it. By default, Return finishes dictation. Pressing Return again in a chat app can send the message.
 
 If another window opens with ⌥ Space, choose **Settings → Dictation shortcut** and try **⇧⌥ Space** or **⌃⌥ Space**. You can also use the dog menu to start dictation. A failed shortcut change leaves your previous working shortcut in place. If a temporary key is unavailable, use the overlay controls.
 
 <p align="center"><img src="docs/live.png" width="396" alt="Live speech preview, elapsed time, waveform, discard and insert buttons"></p>
+
+## Correct a word while speaking
+
+Click the words in the floating recorder. Use Backspace, select a phrase to replace it, or press ⌘A and Delete to start over. The microphone stays on. Each correction keeps the words visible at that moment and starts a fresh segment for further speech. For best results, let the last word appear before editing. Finishing an empty draft inserts and saves nothing. Live editing is available when **Hide live text** is off.
+
+## Submit with one Return
+
+Enable **Settings → Submit on Return** to let a compatible field handle the same Return or keypad Enter that finishes dictation. Look for the paper plane in the recorder. In a chat, Return can send the entire draft, including existing text. In a document, it can start a new line. The switch is off by default.
+
+Use **⌥ Space** or the checkmark to insert without sending. Clicking into the live words also turns off submission for that recording. Browsers stay insert-only because a web page can react to Enter even when the input method consumes it. For a slow transcription, yappy finishes inserting without replaying Return. If the editor cannot confirm insertion, check the field before retrying. Apps that handle Return before macOS text input can behave differently.
 
 ## Choose how to talk
 
@@ -35,11 +45,11 @@ A new press during a short final transcription can start the next dictation once
 
 To try a field without speaking, choose the dog menu → **Text Insertion… → Try sample text**. Click the field and press **Insert** on the yappy panel. This uses the same native delivery as dictation and leaves History untouched.
 
-yappy uses [Apple InputMethodKit](https://developer.apple.com/documentation/inputmethodkit). It registers specific hotkeys and requests no ordinary key events from the input controller. Direct insertion requires trusting yappy as an input source. macOS warns that input sources can access typed text while selected. yappy does not require root access, Accessibility, Input Monitoring, Automation or System & App Protection Override.
+yappy uses [Apple InputMethodKit](https://developer.apple.com/documentation/inputmethodkit). By default it registers specific hotkeys and requests no ordinary key events from the input controller. With Submit on Return enabled, yappy connects during dictation and temporarily requests key-down events in the connected editor. It checks the key code and modifiers for an unmodified Return or keypad Enter and passes other keys through. It does not record keystrokes. Before letting Return through, it checks the caret and the exact range it just inserted. Direct insertion requires trusting yappy as an input source. macOS warns that input sources can access typed text while selected. yappy does not require root access, Accessibility, Input Monitoring, Automation or System & App Protection Override.
 
 While yappy runs, it requests exclusive use of its selected system shortcut so other apps registered for the same hotkey don’t also open. Choosing a different shortcut or quitting yappy releases it. No other app’s settings change.
 
-When you finish speaking, yappy remembers the foreground app. For a new connection it briefly selects its input source while recognition finishes. A slow transcription releases that early selection after a quarter of a second. To insert, yappy verifies the client, inserts once and restores your keyboard. Consecutive dictations can reuse a confirmed connection in the same foreground app. Some editors need a brief focus change to connect. Switching apps during recognition cancels delivery to the former app. Moving within one app can change the destination field.
+For ordinary insertion, yappy remembers the foreground app when you finish speaking. For a new connection it briefly selects its input source while recognition finishes. A slow transcription releases that early selection after a quarter of a second. To insert, yappy verifies the client, inserts once and restores your keyboard. Consecutive dictations can reuse a confirmed connection in the same foreground app. Some editors need a brief focus change to connect. Switching apps during recognition cancels delivery to the former app. Moving within one app can change the destination field.
 
 At an empty selection, yappy asks the editor for the adjacent character to decide where a space belongs. At the start of a line or after whitespace it checks the right side, including a second UTF-16 unit if needed for an emoji. For example, dictating “my” between “Hello ” and “friend” produces “Hello my friend”. Replacing a selection uses the exact transcript. No surrounding text or extra separator goes into History. The model may add punctuation or mishear words. yappy applies no filler-word filter or rewriting.
 
@@ -57,7 +67,7 @@ At an empty selection, yappy asks the editor for the adjacent character to decid
 
 History stores text locally in yappy’s sandbox. Choose **Off**, **1 day** (default), **2 days**, **7 days**, or **Forever**. A day is 24 hours. Expiration runs while yappy is open, on wake and at the next launch. Shortening retention immediately removes older transcripts. **Delete All** removes the history file without a confirmation dialog, including results hidden by search. Turning History off also clears it. This cannot remove earlier backups or copies saved elsewhere.
 
-Press **⌘ F** in History to search. Choose **Insert**, click a text field and use the floating Insert button. The dog menu can also **Insert last dictation**. Only the explicit **Copy** button writes to your clipboard. Clipboard managers may retain copied text.
+Press **⌘ F** in History to search. Choose **Insert**, click a text field and use the floating Insert button. The dog menu can also **Insert last dictation**. In History, only the explicit **Copy** button writes to your clipboard. Clipboard managers may retain copied text.
 
 Audio stays in memory. [FluidAudio](https://github.com/FluidInference/FluidAudio) runs Parakeet V3 locally. The model warms at launch and unloads after five idle minutes. For a faster US English preview, yappy prepares one on-device Apple speech analyzer without opening the microphone. It uses installed dictation assets when available and otherwise requests fast partial speech results. Words stay visible during final processing. Apple Speech can also provide a fallback transcript. The final Parakeet pass can finish independently of the preview. The app uses the network for model downloads and update checks. macOS may download Apple speech assets. There is no cloud transcription or yappy account.
 
@@ -75,7 +85,7 @@ cd yappy
 
 `./build.sh` fetches pinned dependencies, generates the artwork, builds the app, ad hoc signs it, and verifies the extracted `.build/yappy.zip`. Use the signed GitHub release for normal use. Avoid registering a development copy over a running installation.
 
-`./check.sh` also runs the system Samantha voice through the audio pipeline and exercises live preview and replay, sample conversion, stereo, short clips, shortcut gestures, deletion during writes, and native insertion into an AppKit editor. The input tests use an isolated sandbox and an anonymous text client. They leave the microphone and installed input source alone. See [Testing and releases](docs/RELEASING.md) for cross-app checks and publishing.
+`./check.sh` also runs the system Samantha voice through the audio pipeline and exercises live preview and replay, sample conversion, stereo, short clips, shortcut gestures, live corrections, Return validation, deletion during writes, and native insertion into an AppKit editor. The input tests use an isolated sandbox and an anonymous text client. They leave the microphone and installed input source alone. See [Testing and releases](docs/RELEASING.md) for cross-app checks and publishing.
 
 ## Credits
 

@@ -32,8 +32,16 @@ struct SourceRegistration {
 }
 
 @objc(YapController) final class YapController: IMKInputController {
-  static weak var active: YapController?
+  static weak var active: YapController? {
+    willSet {
+      guard let active, active !== newValue, Thread.isMainThread else { return }
+      MainActor.assumeIsolated { ReturnKey.shared.disconnected(active) }
+    }
+  }
   private var recipient: Any?
+  func acceptsReturn(in identifier: String) -> Bool {
+    Self.active === self && YapCanReceiveReturn(client() ?? recipient, identifier)
+  }
   func insert(_ text: String, into identifier: String, whileCurrent: () -> Bool = { true })
     -> YapDelivery
   {
@@ -59,9 +67,22 @@ struct SourceRegistration {
     if Self.active === self { Self.active = nil }
     super.inputControllerWillClose()
   }
-  // Never consume normal keyboard input, including while switching sources.
-  override func handle(_ event: NSEvent!, client sender: Any!) -> Bool { false }
-  override func recognizedEvents(_ sender: Any!) -> Int { 0 }
+  override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+    guard Thread.isMainThread, let event, event.type == .keyDown else { return false }
+    return MainActor.assumeIsolated {
+      guard ReturnKey.shared.accepts(self),
+        ReturnKey.isPlainReturn(event.keyCode, event.modifierFlags)
+      else { return false }
+      if event.isARepeat { return true }
+      return ReturnKey.shared.handle(self, sender: sender)
+    }
+  }
+  override func recognizedEvents(_ sender: Any!) -> Int {
+    guard Thread.isMainThread else { return 0 }
+    return MainActor.assumeIsolated {
+      ReturnKey.shared.accepts(self) ? Int(NSEvent.EventTypeMask.keyDown.rawValue) : 0
+    }
+  }
 }
 
 @MainActor final class Insertion {
@@ -101,6 +122,7 @@ struct SourceRegistration {
   }
 
   private func activated(_ app: NSRunningApplication) {
+    ReturnKey.shared.switched(to: app)
     if app != lastRecipient { invalidateConnection() }
     guard let target, app != target else { return }
     if reconnecting && app == .current { return }
