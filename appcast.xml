@@ -6,6 +6,24 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.0</title>
+            <pubDate>Tue, 15 Dec 2026 19:30:55 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Edit live dictation
+Click the words in the recorder to select, delete or replace them while the microphone stays on. Keep speaking to add more. Clearing the whole draft and finishing leaves your field and history unchanged.
+
+Submit on Return
+Turn this on in Settings if you want one Return to insert and send in compatible apps. Look for the paper plane in the recorder. The field handles its normal Return action, which can start a new line in a document. Browsers and live edits stay insert-only. Use your dictation shortcut or the checkmark to review before sending.
+
+Off by default. No new system permissions.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.0/yappy-0.5.0.zip" length="4318159" type="application/octet-stream" sparkle:edSignature="AvzWuRRydNBdgBfJvK0aSiH46VX2e2ZWPN9oH/1/Pc9Tg43tfVHKJO4GlCmZorodjXgS3Y1tCtHiwmAWxi9eCw=="/>
+        </item>
+        <item>
             <title>0.4.5</title>
             <pubDate>Tue, 15 Dec 2026 18:25:25 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
