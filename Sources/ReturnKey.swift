@@ -34,13 +34,25 @@ import InputBridge
       && flags.intersection([.shift, .control, .option, .command]).isEmpty
   }
 
+  // Decide which controls to draw on the first frame. Only a verified
+  // connection below can actually release the insert-only Return shortcut.
+  static var canPrepare: Bool {
+    guard UserDefaults.standard.bool(forKey: setting), !IsSecureEventInputEnabled(),
+      !NSApp.isActive, let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    else { return false }
+    return supports(id)
+  }
+
   func start(_ session: Session) {
     guard self.session == nil, UserDefaults.standard.bool(forKey: Self.setting),
       session.phase == .listening, Insertion.shared.ready,
       !IsSecureEventInputEnabled(), !NSApp.isActive,
       let app = NSWorkspace.shared.frontmostApplication,
       let id = app.bundleIdentifier, Self.supports(id)
-    else { return }
+    else {
+      session.returnPending = false
+      return
+    }
     self.session = session
     target = app
     if !Insertion.selected {
@@ -54,8 +66,8 @@ import InputBridge
     }
     connection = Task { [weak self] in
       // Never call the remote client during its activation callback.
-      for delay in [20, 30, 60, 120, 240, 360] {
-        try? await Task.sleep(for: .milliseconds(delay))
+      for delay in [0, 20, 30, 60, 120, 240, 360] {
+        if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
         guard !Task.isCancelled, let self else { return }
         guard self.valid(app) else {
           self.stop()
@@ -66,6 +78,7 @@ import InputBridge
         {
           self.controller = candidate
           self.armed = true
+          session.returnPending = false
           session.returnArmed = true
           self.changed()
           return
@@ -82,6 +95,7 @@ import InputBridge
     let wasArmed = armed
     armed = false
     controller = nil
+    session?.returnPending = false
     session?.returnArmed = false
     session = nil
     target = nil

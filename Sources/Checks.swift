@@ -61,7 +61,7 @@ extension App {
       save(dashboard.environment(\.colorScheme, .dark), ".build/\(name)-dark.png")
     }
     save(
-      Pup(template: true).frame(width: 22, height: 22),
+      MenuDog(frame: 0),
       ".build/dog.png", 4)
     session.phase = .listening
     session.preview = "Let’s grab coffee tomorrow and walk the dogs before our first meeting."
@@ -97,9 +97,35 @@ extension App {
     startup.phase = .preparing
     save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/starting-light.png")
     save(Overlay(session: startup).environment(\.colorScheme, .dark), ".build/starting-dark.png")
+    startup.returnPending = true
+    save(Overlay(session: startup).environment(\.colorScheme, .dark), ".build/connect-dark.png")
+    startup.returnPending = false
     startup.phase = .listening
+    startup.returnArmed = true
+    save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/send-light.png")
+    startup.returnArmed = false
     save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/listening-light.png")
     save(Overlay(session: startup).environment(\.colorScheme, .dark), ".build/listening-dark.png")
+  }
+
+  func testMenu() {
+    precondition(!Self.showsMenu(.leftMouseUp, modifiers: []))
+    precondition(Self.showsMenu(.rightMouseUp, modifiers: []))
+    precondition(Self.showsMenu(.leftMouseUp, modifiers: .control))
+    for enabled in [true, false] {
+      let rows = statusMenu(canCheck: enabled).items.filter { !$0.isSeparatorItem }
+      precondition(rows.map(\.title) == ["Settings…", "Check for Updates…", "Quit yappy"])
+      precondition(
+        rows.map(\.action) == [#selector(App.settings), #selector(check), #selector(quit)])
+      precondition(rows[1].isEnabled == enabled && rows.allSatisfy { $0.target === self })
+    }
+    var motion = JawMotion()
+    let now = ContinuousClock.now
+    precondition(motion.update(level: 0.6, at: now + .milliseconds(70)))
+    precondition(motion.frame == MenuDog.steps)
+    for i in 2...4 { _ = motion.update(level: 0, at: now + .milliseconds(70 * i)) }
+    precondition(motion.frame == 0)
+    print("Status clicks, menu commands, update availability and voice-driven jaw passed")
   }
 
   func testGestures() {
@@ -110,10 +136,8 @@ extension App {
     precondition(DictationShortcut.saved(in: settings) == .optionSpace)
     precondition(Set(choices.map(\.eventID)).count == choices.count)
     precondition(Set(choices.map(\.carbonModifiers)).count == choices.count)
-    precondition(Set(choices.map(\.menuModifiers.rawValue)).count == choices.count)
     for choice in choices {
       precondition(!(2...4).contains(choice.eventID))
-      precondition(choice.menuModifiers.contains(.option))
       precondition(choice.carbonModifiers & UInt32(optionKey) != 0)
       settings.set(choice.rawValue, forKey: DictationShortcut.defaultsKey)
       precondition(DictationShortcut.saved(in: settings) == choice)
@@ -178,6 +202,7 @@ extension App {
 
   func testAudio() async throws {
     try testHistory()
+    testMenu()
     testGestures()
     testInsertionFeedback()
     try testLiveEdits()

@@ -26,13 +26,6 @@ enum DictationShortcut: String, CaseIterable {
     case .controlOptionSpace: "Control–Option–Space"
     }
   }
-  var menuModifiers: NSEvent.ModifierFlags {
-    switch self {
-    case .optionSpace: .option
-    case .shiftOptionSpace: [.shift, .option]
-    case .controlOptionSpace: [.control, .option]
-    }
-  }
   var carbonModifiers: UInt32 {
     switch self {
     case .optionSpace: UInt32(optionKey)

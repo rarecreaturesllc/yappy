@@ -1,12 +1,13 @@
 import AVFoundation
 import Carbon.HIToolbox
+import Combine
 import InputBridge
 import Sparkle
 import Speech
 import SwiftUI
 
 @main @MainActor
-final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class App: NSObject, NSApplicationDelegate {
   static func main() {
     let app = NSApplication.shared
     let delegate = App()
@@ -26,15 +27,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   lazy var updates = SPUStandardUpdaterController(
     startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
   let navigation = Navigation()
-  lazy var dog = dogIcon()
-  func dogIcon() -> NSImage {
-    let renderer = ImageRenderer(
-      content: Pup(template: true).frame(width: 22, height: 22))
-    renderer.scale = 3
-    let image = renderer.nsImage!
-    image.isTemplate = true
-    return image
-  }
+  private lazy var dogs = (0...MenuDog.steps).map(MenuDog.icon)
+  private var motion = JawMotion()
+  private var meterSubscription: AnyCancellable?
+
   var panel: NSPanel!
   var window: NSWindow!
 
@@ -81,8 +77,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    item.menu = NSMenu()
-    item.menu?.delegate = self
+    item.button?.target = self
+    item.button?.action = #selector(statusClick(_:))
+    item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    item.button?.toolTip = "Open yappy settings. Right-click for more options."
+    meterSubscription = session.meter.$levels.sink { [weak self] levels in
+      guard let self, self.session.phase == .listening,
+        !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+        self.motion.update(level: levels.last ?? 0)
+      else { return }
+      self.item.button?.image = self.dogs[self.motion.frame]
+    }
     panel = RecorderPanel(session: session)
     ReturnKey.shared.changed = { [weak self] in self?.updateTemporaryKeys() }
     session.changed = { [weak self] in self?.update() }
@@ -215,16 +220,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func update() {
     let recording = session.phase == .listening
-    if recording { ReturnKey.shared.start(session) } else { ReturnKey.shared.stop() }
+    if recording {
+      ReturnKey.shared.start(session)
+    } else {
+      ReturnKey.shared.stop()
+      if session.phase == .preparing { hideDashboard() }
+      session.returnPending = session.phase == .preparing && ReturnKey.canPrepare
+    }
     updateTemporaryKeys()
-    item.button?.image = dog
+    motion = JawMotion()
+    item.button?.image = dogs[0]
     item.button?.title = recording ? " •" : ""
     item.button?.setAccessibilityLabel(recording ? "yappy recording" : "yappy")
     if session.phase == .ready || session.phase == .loading {
       panel.orderOut(nil)
       return
     }
-    if session.phase == .preparing { hideDashboard() }
     if !panel.isVisible,
       let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
         ?? NSScreen.main
@@ -238,49 +249,35 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  func menuNeedsUpdate(_ menu: NSMenu) {
-    menu.removeAllItems()
+  static func showsMenu(_ type: NSEvent.EventType, modifiers: NSEvent.ModifierFlags) -> Bool {
+    type == .rightMouseUp || (type == .leftMouseUp && modifiers.contains(.control))
+  }
+
+  @objc private func statusClick(_ button: NSStatusBarButton) {
+    guard let event = NSApp.currentEvent,
+      Self.showsMenu(event.type, modifiers: event.modifierFlags)
+    else {
+      settings()
+      return
+    }
+    let menu = statusMenu(canCheck: updates.updater.canCheckForUpdates)
+    NSMenu.popUpContextMenu(menu, with: event, for: button)
+  }
+
+  func statusMenu(canCheck: Bool) -> NSMenu {
+    let menu = NSMenu()
     menu.autoenablesItems = false
     func add(_ name: String, _ action: Selector, _ key: String = "") {
       let row = menu.addItem(withTitle: name, action: action, keyEquivalent: key)
       row.target = self
     }
-    if session.phase == .listening || !session.busy {
-      add(session.phase == .listening ? "Finish dictation" : "Start dictation", #selector(toggle))
-      if session.shortcut {
-        menu.items.last?.keyEquivalent = " "
-        menu.items.last?.keyEquivalentModifierMask = session.binding.menuModifiers
-      }
-    }
-    if session.busy {
-      add(session.phase == .loading ? "Cancel download" : "Discard", #selector(discard))
-    }
-    menu.addItem(.separator())
-    if !session.busy {
-      history.expire()
-      if session.phase == .retry {
-        add("Insert pending text", #selector(insertPending))
-      } else if !history.entries.isEmpty {
-        add("Insert last dictation", #selector(insertLast))
-      }
-    }
-    add("Text Insertion…", #selector(insertion))
-    add("History…", #selector(recent))
     add("Settings…", #selector(settings), ",")
     add("Check for Updates…", #selector(check))
-    menu.items.last?.isEnabled = updates.updater.canCheckForUpdates
+    menu.items.last?.isEnabled = canCheck
     menu.addItem(.separator())
     add("Quit yappy", #selector(quit), "q")
+    return menu
   }
-
-  @objc func insertLast() {
-    history.expire()
-    guard !session.busy, let entry = history.entries.first else { return }
-    session.stageForInsertion(entry.text, entryID: entry.id)
-    session.retryInsertion()
-  }
-
-  @objc func insertPending() { session.retryInsertion() }
 
   private func hideDashboard() {
     guard window?.isVisible == true else { return }
@@ -309,7 +306,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   @objc func check() { updates.checkForUpdates(nil) }
   @objc func insertion() { open(.insertion) }
-  @objc func recent() { open(.history) }
   @objc func settings() { open(.settings) }
   @objc func show() { open(.home) }
   func open(_ page: Page) {
@@ -332,7 +328,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     window.makeKeyAndOrderFront(nil)
 
   }
-  @objc func toggle() { session.toggle() }
   @objc func discard() { session.cancel() }
   @objc func quit() {
     discard()

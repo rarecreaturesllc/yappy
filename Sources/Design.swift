@@ -45,21 +45,18 @@ extension ColorScheme {
 }
 
 struct Pup: View {
-  var template = false
   var body: some View {
     Canvas { ctx, size in
       ctx.scaleBy(x: size.width / 200, y: size.height / 200)
       func draw(_ color: Color?, _ weight: CGFloat = 6, _ make: (inout Path) -> Void) {
         let path = Path(make)
         if let color {
-          if template && color != ink { ctx.blendMode = .destinationOut }
-          ctx.fill(path, with: .color(template ? .black : color))
-          ctx.blendMode = .normal
+          ctx.fill(path, with: .color(color))
         }
         ctx.stroke(
           path, with: .color(ink),
           style: StrokeStyle(
-            lineWidth: template ? weight + 3 : weight, lineCap: .round, lineJoin: .round))
+            lineWidth: weight, lineCap: .round, lineJoin: .round))
       }
       // Open jaw, tongue, and muzzle
       draw(ink) { p in
@@ -440,6 +437,13 @@ private struct Waveform: View {
   }
 }
 
+// Keep the finish glyph legible while the microphone starts.
+private struct RecorderFinishStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+  }
+}
+
 private struct RecorderBrand: View {
   var body: some View {
     HStack(spacing: 4) {
@@ -541,10 +545,16 @@ struct Overlay: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(listening ? "yappy" : "yappy, waiting for microphone")
       Waveform(meter: session.meter)
-      if session.returnArmed {
-        Image(systemName: "paperplane.fill").foregroundStyle(scheme.highlight)
-          .accessibilityLabel("Submit on Return")
-          .help("Return also performs the field’s normal action. The checkmark only inserts.")
+      if session.returnPending || session.returnArmed {
+        Image(systemName: session.returnArmed ? "paperplane.fill" : "paperplane")
+          .font(.system(size: 16, weight: .semibold))
+          .frame(width: 20, height: 24).fixedSize().foregroundStyle(scheme.highlight)
+          .contentTransition(.identity)
+          .accessibilityLabel(session.returnArmed ? "Submit on Return" : "Connecting for Return")
+          .help(
+            session.returnArmed
+              ? "Return also performs the field’s normal action. The checkmark only inserts."
+              : "Return only inserts until the plane fills in.")
       }
       HStack(spacing: 5) {
         Circle().fill(listening ? scheme.critical : scheme.detail.opacity(0.5))
@@ -552,13 +562,14 @@ struct Overlay: View {
         Elapsed(start: listening ? session.startedAt : nil)
       }.fixedSize().accessibilityElement(children: .combine).accessibilityHidden(!listening)
       Button {
-        session.toggle()
+        if session.phase == .listening { session.complete() }
       } label: {
-        Image(systemName: "checkmark").foregroundStyle(scheme.onAccent)
+        Image(systemName: "checkmark")
+          .font(.system(size: 15, weight: .bold)).foregroundStyle(scheme.onAccent)
           .frame(width: 32, height: 32).background(scheme.accent, in: Circle())
           .contentShape(Circle())
       }.help("Finish and insert").accessibilityLabel("Finish and insert")
-        .disabled(!listening).opacity(listening ? 1 : 0.45)
+        .buttonStyle(RecorderFinishStyle()).disabled(!listening).fixedSize()
     }
   }
 

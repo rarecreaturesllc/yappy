@@ -11,11 +11,11 @@
 1. Extract the signed, notarized ZIP. In Finder, press ⇧⌘G and enter `~/Library/Input Methods/`. Put **yappy.app** there before opening it. Keep one copy and keep that filename.
 2. Open yappy. Download Parakeet V3 once. In **Insertion**, choose **Enable input source** and review the macOS prompt. If macOS hasn't discovered yappy yet, sign out and back in, then try again.
 3. Leave your usual keyboard selected. Click a text field in an unsent draft, press **⌥ Space**, allow microphone access on first use, and speak when the waveform appears.
-4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. The dog in the menu bar also starts and finishes dictation.
+4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. Click the menu bar dog to open **Settings**. Right-click or Control-click it for **Settings**, **Check for Updates** and **Quit yappy**.
 
-The small recorder with the dog, **yappy**, a timer and a waveform is yappy. Speak while it’s visible. The checkmark finishes dictation and the × discards it. By default, Return finishes dictation. Pressing Return again in a chat app can send the message.
+Speak when the waveform appears. The menu bar dog moves its jaw in time with your voice unless Reduce Motion is on. The checkmark finishes dictation and the × discards it. By default, Return finishes dictation. Pressing Return again in a chat app can send the message.
 
-If another window opens with ⌥ Space, choose **Settings → Dictation shortcut** and try **⇧⌥ Space** or **⌃⌥ Space**. You can also use the dog menu to start dictation. A failed shortcut change leaves your previous working shortcut in place. If a temporary key is unavailable, use the overlay controls.
+If another window opens with ⌥ Space, choose **Settings → Dictation shortcut** and try **⇧⌥ Space** or **⌃⌥ Space**. You can also click the dog and choose **Dictation → Start dictation**. A failed shortcut change leaves your previous working shortcut in place. If a temporary key is unavailable, use the overlay controls.
 
 <p align="center"><img src="docs/live.png" width="396" alt="Live speech preview, elapsed time, waveform, discard and insert buttons"></p>
 
@@ -25,7 +25,7 @@ Click the words in the floating recorder. Use Backspace, select a phrase to repl
 
 ## Submit with one Return
 
-Enable **Settings → Submit on Return** to let a compatible field handle the same Return or keypad Enter that finishes dictation. Look for the paper plane in the recorder. In a chat, Return can send the entire draft, including existing text. In a document, it can start a new line. The switch is off by default.
+Enable **Settings → Submit on Return** to let a compatible field handle the same Return or keypad Enter that finishes dictation. An outlined paper plane means yappy is connecting. A filled plane means Return can send. With no plane, Return only inserts. In a chat, Return can send the entire draft, including existing text. In a document, it can start a new line. The switch is off by default.
 
 Use **⌥ Space** or the checkmark to insert without sending. Clicking into the live words also turns off submission for that recording. Browsers stay insert-only because a web page can react to Enter even when the input method consumes it. For a slow transcription, yappy finishes inserting without replaying Return. If the editor cannot confirm insertion, check the field before retrying. Apps that handle Return before macOS text input can behave differently.
 
@@ -43,7 +43,7 @@ A new press during a short final transcription can start the next dictation once
 
 ## How text reaches the cursor
 
-To try a field without speaking, choose the dog menu → **Text Insertion… → Try sample text**. Click the field and press **Insert** on the yappy panel. This uses the same native delivery as dictation and leaves History untouched.
+To try a field without speaking, click the dog and choose **Insertion → Try sample text**. Click the field and press **Insert** on the yappy panel. This uses the same native delivery as dictation and leaves History untouched.
 
 yappy uses [Apple InputMethodKit](https://developer.apple.com/documentation/inputmethodkit). By default it registers specific hotkeys and requests no ordinary key events from the input controller. With Submit on Return enabled, yappy connects during dictation and temporarily requests key-down events in the connected editor. It checks the key code and modifiers for an unmodified Return or keypad Enter and passes other keys through. It does not record keystrokes. Before letting Return through, it checks the caret and the exact range it just inserted. Direct insertion requires trusting yappy as an input source. macOS warns that input sources can access typed text while selected. yappy does not require root access, Accessibility, Input Monitoring, Automation or System & App Protection Override.
 
@@ -67,13 +67,13 @@ At an empty selection, yappy asks the editor for the adjacent character to decid
 
 History stores text locally in yappy’s sandbox. Choose **Off**, **1 day** (default), **2 days**, **7 days**, or **Forever**. A day is 24 hours. Expiration runs while yappy is open, on wake and at the next launch. Shortening retention immediately removes older transcripts. **Delete All** removes the history file without a confirmation dialog, including results hidden by search. Turning History off also clears it. This cannot remove earlier backups or copies saved elsewhere.
 
-Press **⌘ F** in History to search. Choose **Insert**, click a text field and use the floating Insert button. The dog menu can also **Insert last dictation**. In History, only the explicit **Copy** button writes to your clipboard. Clipboard managers may retain copied text.
+Press **⌘ F** in History to search. Choose **Insert**, click a text field and use the floating Insert button. In History, only the explicit **Copy** button writes to your clipboard. Clipboard managers may retain copied text.
 
 Audio stays in memory. [FluidAudio](https://github.com/FluidInference/FluidAudio) runs Parakeet V3 locally. The model warms at launch and unloads after five idle minutes. For a faster US English preview, yappy prepares one on-device Apple speech analyzer without opening the microphone. It uses installed dictation assets when available and otherwise requests fast partial speech results. Words stay visible during final processing. Apple Speech can also provide a fallback transcript. The final Parakeet pass can finish independently of the preview. The app uses the network for model downloads and update checks. macOS may download Apple speech assets. There is no cloud transcription or yappy account.
 
 ## Updates and development
 
-Use **Check for Updates…** from the dog menu, or enable automatic checks in Settings. [Sparkle](https://sparkle-project.org/) verifies the archive with yappy’s embedded Ed25519 public key before extraction. To verify a downloaded archive separately, check out its matching source and run `swift scripts/verify-update.swift appcast.xml /path/to/yappy-version.zip`.
+Right-click the dog and choose **Check for Updates…**, or enable automatic checks in Settings. [Sparkle](https://sparkle-project.org/) verifies the archive with yappy’s embedded Ed25519 public key before extraction. To verify a downloaded archive separately, check out its matching source and run `swift scripts/verify-update.swift appcast.xml /path/to/yappy-version.zip`.
 
 Build in a logged-in graphical session with Xcode 26 or later, Swift 6.2 or newer, and a macOS 26+ SDK.
 

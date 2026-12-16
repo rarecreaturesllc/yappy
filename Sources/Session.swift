@@ -111,6 +111,7 @@ struct DictationDraft {
   @Published var prepared = AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory())
   @Published var progress = 0
   @Published var keysUnavailable = false
+  @Published var returnPending = false
   @Published var returnArmed = false
   var history: History? {
     didSet {
