@@ -16,28 +16,67 @@ BOOL YapHasComposition(NSRange marked) {
     return marked.location != NSNotFound && marked.length > 0;
 }
 
-// Ask only for the character immediately before an empty selection. Some
-// editors cannot supply context. In that case preserve the transcript verbatim.
-static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text, NSRange caret) {
+// An editor can decline a range, including just past the end of its text.
+// Keep each lookup independent so the other edge can still be used safely.
+static unichar YapNeighbor(id<IMKTextInput> client, NSUInteger index, BOOL before) {
     @try {
-        if (caret.length || !caret.location || caret.location >= NSNotFound) return text;
-        unichar first = [text characterAtIndex:0];
-        NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-        if ([space characterIsMember:first] ||
-            [@".,!?;:%…)]}’”'/-" rangeOfString:[text substringToIndex:1]].location != NSNotFound)
-            return text;
-
-        NSRange range = NSMakeRange(caret.location - 1, 1);
-        NSString *left = [client attributedSubstringFromRange:range].string;
-        if (!left.length) return text;
-        unichar last = [left characterAtIndex:left.length - 1];
-        if ([space characterIsMember:last] ||
-            [@"([{‘“'/-@#$" rangeOfString:[left substringFromIndex:left.length - 1]].location != NSNotFound)
-            return text;
-        return [@" " stringByAppendingString:text];
+        NSString *unit = [client attributedSubstringFromRange:NSMakeRange(index, 1)].string;
+        // Safari can expand a one-unit request to a whole grapheme (such as
+        // a flag). Inspect the edge nearest the caret, without splitting text.
+        if (!before && !unit.length) {
+            // A request ending halfway through a surrogate pair can be
+            // empty. Retry just that pair, never the surrounding sentence.
+            unit = [client attributedSubstringFromRange:NSMakeRange(index, 2)].string;
+        }
+        if (!unit.length) return 0;
+        return [unit characterAtIndex:before ? unit.length - 1 : 0];
     } @catch (NSException *exception) {
-        return text;
+        return 0;
     }
+}
+
+static BOOL YapNeedsSeparator(unichar left, unichar right) {
+    if (!left || !right) return NO;
+    NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    if ([space characterIsMember:left] || [space characterIsMember:right]) return NO;
+    static NSCharacterSet *open, *close;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        open = [NSCharacterSet characterSetWithCharactersInString:@"([{‘“'/-@#$"];
+        close = [NSCharacterSet characterSetWithCharactersInString:@".,!?;:%…)]}’”'/-"];
+    });
+    return ![open characterIsMember:left] && ![close characterIsMember:right];
+}
+
+// Insert a replacement literally. At a word boundary, place the separator
+// on the side that needs it. Don't probe beyond an ordinary end-of-word
+// caret or guess what's on the other side of an unavailable range.
+static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text, NSRange caret) {
+    if (caret.length || caret.location >= NSNotFound) return text;
+    unichar left = caret.location ? YapNeighbor(client, caret.location - 1, YES) : 0;
+    if (caret.location && !left) return text;
+    if (!caret.location || [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:left]) {
+        unichar last = [text characterAtIndex:text.length - 1];
+        if ([NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:last]) return text;
+        unichar right = YapNeighbor(client, caret.location, NO);
+        return YapNeedsSeparator(last, right) ? [text stringByAppendingString:@" "] : text;
+    }
+    if (left == 0x2019) {
+        // A curly apostrophe can be either a contraction or a closing quote.
+        static NSSet<NSString *> *endings;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            endings = [NSSet setWithArray:@[@"s", @"t", @"d", @"ll", @"ve", @"m", @"re"]];
+        });
+        if (text.length <= 2 && [endings containsObject:text.lowercaseString]) return text;
+    }
+    return YapNeedsSeparator(left, [text characterAtIndex:0])
+        ? [@" " stringByAppendingString:text] : text;
+}
+
+BOOL YapIsSafari(NSString *bundleIdentifier) {
+    return [bundleIdentifier isEqualToString:@"com.apple.Safari"] ||
+           [bundleIdentifier isEqualToString:@"com.apple.SafariTechnologyPreview"];
 }
 
 YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAPE ^mayCommit)(void)) {
@@ -57,6 +96,18 @@ YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAP
         if (!mayCommit()) return YapDeliveryBlocked;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
+        // Safari can send an insert event even when maxlength clips all
+        // or part of the text. A page may also cancel beforeinput. Check
+        // only the resulting selection, never the contents of the field.
+        // A canceled edit may move the caret to the end, too. Any unexpected
+        // position is ambiguous, so keep the transcript without resending.
+        if (YapIsSafari(target)) {
+            if (!mayCommit()) return YapDeliveryUncertain;
+            NSRange after = [client selectedRange];
+            if (after.location >= NSNotFound || after.length ||
+                after.location < caret.location || after.location - caret.location != text.length)
+                return YapDeliveryUncertain;
+        }
         return YapDeliverySent;
     } @catch (NSException *exception) {
         return sent ? YapDeliveryUncertain : YapDeliveryUnavailable;
@@ -82,6 +133,7 @@ void YapCheck(void (^block)(void)) {
 - (NSRange)selectedRange { return self.view.selectedRange; }
 - (NSRange)markedRange { return self.view.markedRange; }
 - (NSAttributedString *)attributedSubstringFromRange:(NSRange)range {
+    if (NSMaxRange(range) > self.view.string.length) return nil;
     NSString *text = [self.view.string substringWithRange:range];
     return [[NSAttributedString alloc] initWithString:text];
 }

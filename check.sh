@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ./build.sh
+./scripts/check-webkit.sh
 say -v Samantha -o .build/fixture.aiff 'Please schedule the meeting for Tuesday morning at ten. [[slnc 1400]] Remember to bring your laptop and your notes. [[slnc 1200]] Thank you for your help.'
 "$(swift build -c release --show-bin-path)/yappy" --test-audio .build/fixture.aiff
 # Run the sandboxed bundle from a temporary folder without registering an input source.

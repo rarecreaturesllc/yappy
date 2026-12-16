@@ -11,7 +11,8 @@ private final class ChangingClient: NSObject {
   var carets = [NSRange(location: 0, length: 0)]
   var marks = [NSRange(location: NSNotFound, length: 0)]
   var commits = 0
-  @objc func bundleIdentifier() -> String { "test.editor" }
+  var target = "test.editor"
+  @objc func bundleIdentifier() -> String { target }
   @objc func selectedRange() -> NSRange {
     carets.count > 1 ? carets.removeFirst() : carets[0]
   }
@@ -350,6 +351,31 @@ extension App {
     unstable.marks = [missing]
     verify(YapInsert(unstable, "test.editor", "text") { true } == .sent)
     verify(unstable.commits == 1)
+    let safari = ChangingClient()
+    safari.target = "com.apple.Safari"
+    let word = "Hi 🌳"
+    let expected = NSRange(location: word.utf16.count, length: 0)
+    let jumped = NSRange(location: expected.location + 12, length: 0)
+    for after in [empty, NSRange(location: 2, length: 0), jumped, missing, some] {
+      safari.carets = [empty, empty, after]
+      let calls = safari.commits
+      verify(YapInsert(safari, safari.target, word) { true } == .uncertain)
+      verify(safari.commits == calls + 1)
+    }
+    safari.carets = [empty, empty, expected]
+    verify(YapInsert(safari, safari.target, word) { true } == .sent)
+    safari.carets = [some, some, expected]
+    verify(YapInsert(safari, safari.target, word) { true } == .sent)
+    safari.carets = [empty, empty, expected]
+    var stillFocused = true
+    let outcome = YapInsert(safari, safari.target, word) {
+      defer { stillFocused = false }
+      return stillFocused
+    }
+    verify(outcome == .uncertain && safari.commits == 8)
+    verify(YapIsSafari("com.apple.SafariTechnologyPreview"))
+    verify(!YapIsSafari("com.apple.Safari.WebApp"))
+    print("Safari accepted, clipped, rejected and unconfirmed edits sent at most once")
     print("Disconnected app, missing caret and changing selection/composition checks passed")
     let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
     let proxy = YapTestClient(editor)
@@ -393,6 +419,30 @@ extension App {
       verify(controller.insert(phrase, into: "test.editor") == .sent)
       verify(editor.string == expected)
     }
+    for (prefix, suffix, phrase, expected) in [
+      ("Hello ", "friend", "my", "Hello my friend"),
+      ("Hello", " friend", "my", "Hello my friend"),
+      ("Hello ", " friend", "my", "Hello my friend"),
+      ("First.\n", "line", "New", "First.\nNew line"),
+      ("", "world", "Hello", "Hello world"),
+      ("", " world", "Hello", "Hello world"),
+      ("", "! Yes", "Hello", "Hello! Yes"),
+      ("Hello ", ", world", "there", "Hello there, world"),
+      ("Hello ", "🌈", "bright", "Hello bright 🌈"),
+      ("Hello ", "world", "my ", "Hello my world"),
+      ("Hello ", "world", "my\n", "Hello my\nworld"),
+      ("don’", "", "t", "don’t"),
+      ("She said ‘okay’", "", "again", "She said ‘okay’ again"),
+      ("🌱 ", "Émile", "Hello", "🌱 Hello Émile"),
+      ("Contact ", "alex", "@", "Contact @alex"),
+      ("Hello ", "there", "well-", "Hello well-there"),
+    ] {
+      editor.string = prefix + suffix
+      editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+      verify(controller.insert(phrase, into: "test.editor") == .sent)
+      verify(editor.string == expected)
+    }
+    print("Mid-sentence dictation, line starts, punctuation and adjacent Unicode passed")
     print("Consecutive dictation, whitespace and punctuation checks passed")
     for i in 0..<100 {
       let phrase = "Um, I, I said line \(i) — café"

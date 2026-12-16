@@ -204,7 +204,7 @@ struct SourceRegistration {
     var message: String {
       switch self {
       case .inserted: "Sent to cursor"
-      case .uncertain: "Check the field before retrying."
+      case .uncertain: "Check the field. Retry inserts the full text."
       case .secure: "Choose a non-secure text field."
       case .focusChanged: "Focus changed. Click the field and retry."
       case .composing: "Finish editing the marked text, then retry."
@@ -251,7 +251,11 @@ struct SourceRegistration {
       else { return .unavailable }
       previous = original
     }
-    for attempt in 0...3 {
+    // A cold Safari editor usually connects on the focus handoff after
+    // re-registration. Reach it sooner and leave the final wait intact.
+    let safari = YapIsSafari(id)
+    let timeouts = safari ? [8, 38, 12, 330] : [12, 130, 90, 300]
+    for attempt in timeouts.indices {
       try Task.checkCancellation()
       guard token == ticket, valid(target) else { break }
       if attempt == 2 {
@@ -267,7 +271,7 @@ struct SourceRegistration {
           lastRepair = .now
           refreshRegistration(force: true)
         }
-        try await Task.sleep(for: .milliseconds(40))
+        try await Task.sleep(for: .milliseconds(safari ? 18 : 40))
         guard token == ticket, valid(target) else { return blocked(target) }
         guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
           CFEqual(current, original), let refreshed = Self.source(),
@@ -277,13 +281,16 @@ struct SourceRegistration {
       } else if attempt > 0 {
         guard Self.selected, previous != nil || attempt == 1 else { break }
         guard let refreshed = Self.source() else { return .unavailable }
+        // Safari already cycled the source in the editor on attempt 2.
+        // Cycling it again in the temporary panel delays the handshake.
         try await reconnect(
-          refreshed, previousSource: previous, app: target, token: token, refresh: attempt == 3)
+          refreshed, previousSource: previous, app: target, token: token,
+          refresh: attempt == 3 && !safari)
       }
       // Give the client's activation/deactivation messages a turn on the
       // main run loop before inspecting a possibly retained connection.
       try await Task.sleep(for: .milliseconds(warm && attempt == 0 ? 4 : 8))
-      let timeout = [12, 130, 90, 300][attempt]
+      let timeout = timeouts[attempt]
       let limit = ContinuousClock.now + .milliseconds(timeout)
       repeat {
         try Task.checkCancellation()

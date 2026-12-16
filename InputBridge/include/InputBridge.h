@@ -12,3 +12,4 @@ void YapCheck(void (^ _Nonnull block)(void));
 id _Nonnull YapTestClient(id _Nonnull view);
 
 BOOL YapHasComposition(NSRange marked);
+BOOL YapIsSafari(NSString * _Nonnull bundleIdentifier);

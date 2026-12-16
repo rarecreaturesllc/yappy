@@ -26,6 +26,14 @@ Use local, disposable drafts in TextEdit, Safari and Firefox. Start with a known
 8. Switch among all three shortcut choices. Check that the dog menu and home keycaps follow the active choice, even after a relaunch. With a second test process holding an exclusive shortcut, a failed change must preserve the previous working shortcut. For a recovery test, drag a pending phrase into a disposable draft and dismiss it. The general clipboard should stay the same.
 9. Stream a synthetic phrase in 100 ms audio chunks at real time. Measure time to first nonempty preview on cold and warm runs. Verify preview through finishing, compact mode, and final output independently.
 
+## Browser insertion
+
+Open [the local browser fixture](../Tests/Browser.html) in Safari, Firefox or Chrome. Use the dog menu’s **Text Insertion → Try sample text** command. The fixture uses only local fields and blocks form submissions. Reset restores the initial caret or selection. Use **Next** to move through the cases. The consecutive test needs two samples. The last field is a safe destination for Retry.
+
+In Safari, confirm the length-limited and canceled fields keep the whole sample available in the panel and receive only one attempt each. Some other browsers acknowledge an edit even if their page drops it. Check the actual field and the event counters in every browser. Test ⌥ Space and Return separately in an unsent draft.
+
+`./scripts/check-webkit.sh` runs the same fixture offline against WebKit’s native text input responder. The page supplies selection offsets and context in this test. It does not exercise the foreground application handoff, global shortcut or microphone. The full `./check.sh` includes this check.
+
 ## Build and publish
 
 The app’s stable bundle ID, connection name and Sparkle keychain account retain the original `yap` identifier. Changing them can break existing installations. The product and repository are **yappy**.
