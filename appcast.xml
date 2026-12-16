@@ -6,6 +6,22 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.4.3</title>
+            <pubDate>Tue, 15 Dec 2026 17:11:05 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>0.4.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[yappy connects to Safari faster on the first dictation. Inserting words in the middle of a sentence now respects nearby spaces, punctuation and emoji.
+
+When a Safari field rejects or shortens your dictation, yappy checks where the cursor landed and keeps the full transcript available if it cannot confirm the edit. Check the field before choosing Retry. Retry inserts the entire transcript.
+
+Direct insertion leaves the clipboard untouched and requires no additional permissions.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.3/yappy-0.4.3.zip" length="4059557" type="application/octet-stream" sparkle:edSignature="8zL5B5yHkco12BxB45ToprftRNQjQxrbZfN50TYniZCUjpEJ88bXwlBQxG9NXp+w6LeO1P3FKPnoVSAigM+9Cg=="/>
+        </item>
+        <item>
             <title>0.4.2</title>
             <pubDate>Tue, 15 Dec 2026 14:26:17 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
