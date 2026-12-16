@@ -455,33 +455,29 @@ struct Overlay: View {
   var body: some View {
     Group {
       switch session.phase {
-      case .listening: recording
+      case .preparing, .listening: recording
       case .retry: retry
       case .error: error
       case .ready, .loading:
         // The panel stays hosted between dictations. Keep it idle while hidden.
         Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-      case .preparing, .finishing:
-        let showText = session.phase == .finishing && liveText
+      case .finishing:
         VStack(spacing: 8) {
-          if showText && !top { transcript(follow: true).padding(.horizontal, 10).padding(.top, 6) }
+          if liveText && !top { transcript(follow: true).padding(.horizontal, 10).padding(.top, 6) }
           HStack(spacing: 9) {
             dismiss("Cancel")
             RecorderBrand()
             Spacer(minLength: 0)
-            Text(
-              session.phase == .preparing
-                ? "Getting ready…"
-                : (session.queued ? "Next dictation queued" : "Finishing…"))
+            Text(session.queued ? "Next dictation queued" : "Finishing…")
             Image(systemName: "circle.dotted")
               .font(.system(size: 17, weight: .bold)).foregroundStyle(scheme.accent)
               .symbolEffect(.rotate, options: .repeating)
               .frame(width: 32, height: 32).accessibilityHidden(true)
           }
-          if showText && top {
+          if liveText && top {
             transcript(follow: true).padding(.horizontal, 10).padding(.bottom, 6)
           }
-        }.padding(8).frame(width: showText || session.queued ? 390 : 326)
+        }.padding(8).frame(width: liveText || session.queued ? 390 : 326)
       }
     }
     .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -517,14 +513,18 @@ struct Overlay: View {
   }
 
   private var controls: some View {
-    HStack(spacing: 9) {
-      dismiss("Discard recording")
+    let listening = session.phase == .listening
+    return HStack(spacing: 9) {
+      dismiss(listening ? "Discard recording" : "Cancel")
       RecorderBrand()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(listening ? "yappy" : "yappy, waiting for microphone")
       Waveform(meter: session.meter)
       HStack(spacing: 5) {
-        Circle().fill(scheme.critical).frame(width: 7, height: 7)
-        Elapsed(start: session.startedAt)
-      }.fixedSize().accessibilityElement(children: .combine)
+        Circle().fill(listening ? scheme.critical : scheme.detail.opacity(0.5))
+          .frame(width: 7, height: 7)
+        Elapsed(start: listening ? session.startedAt : nil)
+      }.fixedSize().accessibilityElement(children: .combine).accessibilityHidden(!listening)
       Button {
         session.toggle()
       } label: {
@@ -532,6 +532,7 @@ struct Overlay: View {
           .frame(width: 32, height: 32).background(scheme.accent, in: Circle())
           .contentShape(Circle())
       }.help("Finish and insert").accessibilityLabel("Finish and insert")
+        .disabled(!listening).opacity(listening ? 1 : 0.45)
     }
   }
 

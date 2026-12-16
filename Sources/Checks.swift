@@ -80,6 +80,13 @@ extension App {
         session: session, history: sample, navigation: navigation, updates: nil)
       save(dashboard.environment(\.colorScheme, .dark), ".build/\(page.rawValue)-conflict.png")
     }
+    let startup = Session()
+    startup.phase = .preparing
+    save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/starting-light.png")
+    save(Overlay(session: startup).environment(\.colorScheme, .dark), ".build/starting-dark.png")
+    startup.phase = .listening
+    save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/listening-light.png")
+    save(Overlay(session: startup).environment(\.colorScheme, .dark), ".build/listening-dark.png")
   }
 
   func testGestures() {
