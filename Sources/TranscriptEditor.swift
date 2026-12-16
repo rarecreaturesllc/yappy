@@ -12,6 +12,8 @@ import SwiftUI
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     becomesKeyOnlyIfNeeded = true
     isReleasedWhenClosed = false
+    // The rounded recorder draws its own shadow inside the transparent panel.
+    hasShadow = false
     isOpaque = false
     backgroundColor = .clear
     level = .statusBar

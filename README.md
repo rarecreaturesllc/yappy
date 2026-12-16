@@ -13,7 +13,9 @@
 3. Leave your usual keyboard selected. Click a text field in an unsent draft, press **⌥ Space**, allow microphone access on first use, and speak when the waveform appears.
 4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. Click the menu bar dog to open **Settings**. Click it again to close the window. Right-click or Control-click it for **Settings**, **Check for Updates** and **Quit yappy**.
 
-Speak when the waveform appears. The menu bar dog moves its jaw in time with your voice unless Reduce Motion is on. The checkmark finishes dictation and the × discards it. By default, Return finishes dictation. Pressing Return again in a chat app can send the message.
+Drag the dog, yappy name or waveform in the recorder to move it while you speak. The next recording opens at the same relative position on the display under your pointer. You can still click the words to edit them.
+
+The menu bar dog moves its jaw in time with your voice unless Reduce Motion is on. The checkmark finishes dictation and the × discards it. By default, Return finishes dictation. Pressing Return again in a chat app can send the message.
 
 If another window opens with ⌥ Space, choose **Settings → Dictation shortcut** and try **⇧⌥ Space** or **⌃⌥ Space**. You can also click the dog and choose **Dictation → Start dictation**. A failed shortcut change leaves your previous working shortcut in place. If a temporary key is unavailable, use the overlay controls.
 
@@ -57,7 +59,7 @@ At an empty selection, yappy asks the editor for the adjacent character to decid
 - **ChatGPT or another editor doesn’t connect** — yappy refreshes its input source on installation and updates. If an open editor misses the change, yappy automatically tries to reconnect before showing **Retry**. Click the field and retry, or drag the words from the six dots. A host that still holds old input state may need a relaunch after saving drafts. yappy never quits another app.
 - **No text appeared** — Check the field first if delivery was uncertain. Some custom controls, protected fields and active input compositions cannot accept native insertion. For a regular field you can also drag your words from the six dots on the panel into the editor. Dismiss the panel after a successful drop. yappy does not simulate typing or paste.
 - **An editor still refers to “yap”** — Keep the current filename and reopen the editor. On older installations macOS can retain the old input source location. Sign out of macOS and back in if reopening is insufficient.
-- **Only want the dog in the menu bar?** In System Settings → Keyboard → Text Input → Edit, turn off **Show Input menu in menu bar**. This hides the macOS keyboard menu for all input sources. It leaves yappy’s dog menu available.
+- **Only want the dog in the menu bar?** Choose **Insertion → Open Text Input Settings…** (or System Settings → Keyboard → Text Input → Edit). Turn off **Show Input menu in menu bar**. This hides the macOS keyboard menu for all input sources. It leaves yappy’s dog menu available.
 
 <p align="center"><img src="docs/insertion.png" width="525" alt="Input method status and keyboard setup"></p>
 

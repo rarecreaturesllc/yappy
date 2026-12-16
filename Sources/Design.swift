@@ -477,7 +477,7 @@ struct Overlay: View {
           if liveText && !top { transcript(follow: true).padding(.horizontal, 10).padding(.top, 6) }
           HStack(spacing: 9) {
             dismiss("Cancel")
-            RecorderBrand()
+            RecorderBrand().overlay { if interactive { RecorderHandle() } }
             Spacer(minLength: 0)
             Text(session.queued ? "Next dictation queued" : "Finishing…")
             Image(systemName: "circle.dotted")
@@ -496,9 +496,11 @@ struct Overlay: View {
     .background(
       RoundedRectangle(cornerRadius: 24)
         .fill(scheme == .dark ? Color(red: 0.17, green: 0.16, blue: 0.23) : scheme.canvas)
-        .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
+        .shadow(color: scheme == .dark ? .black.opacity(0.16) : ink.opacity(0.12), radius: 4, y: 1)
     )
-    .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(scheme.hairline))
+    .overlay {
+      if scheme == .dark { RoundedRectangle(cornerRadius: 24).strokeBorder(scheme.hairline) }
+    }
     .padding(.vertical, 9)
     .frame(width: 414, height: 174, alignment: top ? .top : .bottom)
   }
@@ -541,10 +543,10 @@ struct Overlay: View {
     let listening = session.phase == .listening
     return HStack(spacing: 9) {
       dismiss(listening ? "Discard recording" : "Cancel")
-      RecorderBrand()
+      RecorderBrand().overlay { if interactive { RecorderHandle() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(listening ? "yappy" : "yappy, waiting for microphone")
-      Waveform(meter: session.meter)
+      Waveform(meter: session.meter).overlay { if interactive { RecorderHandle() } }
       if session.returnPending || session.returnArmed {
         Image(systemName: session.returnArmed ? "paperplane.fill" : "paperplane")
           .font(.system(size: 16, weight: .semibold))

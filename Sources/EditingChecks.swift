@@ -3,7 +3,27 @@ import AppKit
 import Carbon.HIToolbox
 
 extension App {
+  private func testRecorderPosition() {
+    let key = UUID().uuidString
+    let defaults = UserDefaults(suiteName: key)!
+    defer { defaults.removePersistentDomain(forName: key) }
+    let size = CGSize(width: 414, height: 174)
+    let position = RecorderPosition(
+      visible: CGRect(x: -1414, y: 20, width: 1414, height: 974), size: size)
+    precondition(position.origin(defaults: defaults) == CGPoint(x: -914, y: 44))
+    position.save(CGPoint(x: -1164, y: 420), defaults: defaults)
+    precondition(position.origin(defaults: defaults) == CGPoint(x: -1164, y: 420))
+    let smaller = RecorderPosition(
+      visible: CGRect(x: 0, y: 0, width: 1214, height: 774), size: size)
+    precondition(smaller.origin(defaults: defaults) == CGPoint(x: 200, y: 300))
+    position.save(CGPoint(x: -5000, y: 5000), defaults: defaults)
+    precondition(position.origin(defaults: defaults) == CGPoint(x: -1414, y: 820))
+    defaults.set(true, forKey: "top")
+    precondition(position.origin(defaults: defaults) == CGPoint(x: -914, y: 796))
+  }
+
   func testLiveEdits() throws {
+    testRecorderPosition()
     for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
       precondition(ReturnKey.isPlainReturn(UInt16(code), []))
       precondition(ReturnKey.isPlainReturn(UInt16(code), [.numericPad, .capsLock]))

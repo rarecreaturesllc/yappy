@@ -240,11 +240,8 @@ final class App: NSObject, NSApplicationDelegate {
       let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
         ?? NSScreen.main
     {
-      let f = screen.visibleFrame
-      panel.setFrameOrigin(
-        NSPoint(
-          x: f.midX - 207, y: UserDefaults.standard.bool(forKey: "top") ? f.maxY - 198 : f.minY + 24
-        ))
+      let position = RecorderPosition(visible: screen.visibleFrame, size: panel.frame.size)
+      panel.setFrameOrigin(position.origin())
       panel.orderFrontRegardless()
     }
   }

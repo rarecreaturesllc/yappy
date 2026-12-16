@@ -383,7 +383,7 @@ private struct InsertionPage: View {
             .help("Choose a text field and insert “Hello from yappy.”")
         } else {
           Text(
-            "Open yappy.app from ~/Library/Input Methods, then allow macOS to enable the yappy input source."
+            "Allow macOS to enable yappy so it can insert words at your cursor."
           )
           Button {
             tip = Insertion.shared.enable()
@@ -399,6 +399,23 @@ private struct InsertionPage: View {
       .fixedSize(horizontal: false, vertical: true)
       .padding(16).frame(maxWidth: .infinity, alignment: .leading)
       .background(scheme.wash, in: RoundedRectangle(cornerRadius: 16))
+      VStack(alignment: .leading, spacing: 7) {
+        detail(
+          "Hide the “A” in the menu bar", symbol: "menubar.rectangle",
+          text:
+            "Turn off “Show Input menu in menu bar” for all keyboards. Leave yappy enabled. Its dog stays in the menu bar."
+        )
+        Button {
+          let keyboard = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
+          for suffix in ["?InputSources", ""] {
+            if let url = URL(string: keyboard + suffix), NSWorkspace.shared.open(url) { break }
+          }
+        } label: {
+          Label("Open Text Input Settings…", systemImage: "gearshape")
+            .fontWeight(.semibold).foregroundStyle(scheme.highlight)
+        }.buttonStyle(Pressable()).padding(.leading, 29)
+          .help("System Settings → Keyboard → Text Input → Edit")
+      }
       detail(
         "Direct to your cursor", symbol: "character.cursor.ibeam",
         text:
@@ -409,20 +426,6 @@ private struct InsertionPage: View {
         text:
           "yappy tries to reconnect. If the field stays empty, click it and choose Retry, or drag your words into the field using the six dots."
       )
-      detail(
-        "Show just the dog in the menu bar", symbol: "menubar.rectangle",
-        text:
-          "To hide the “A”, go to Keyboard → Text Input → Edit. Turn off “Show Input menu in menu bar” and keep yappy enabled."
-      )
-      Button {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
-        {
-          NSWorkspace.shared.open(url)
-        }
-      } label: {
-        Label("Open Keyboard Settings…", systemImage: "gearshape")
-          .fontWeight(.semibold).foregroundStyle(scheme.highlight)
-      }.buttonStyle(Pressable())
     }.lineSpacing(2)
   }
 
