@@ -6,6 +6,22 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.1</title>
+            <pubDate>Tue, 15 Dec 2026 19:44:16 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>17</sparkle:version>
+            <sparkle:shortVersionString>0.5.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Click the menu bar dog to open Settings. Right-click or Control-click for Settings, Check for Updates and Quit yappy.
+
+The simplified dog moves its jaw as you speak and rests during pauses. It stays still with Reduce Motion enabled.
+
+The recorder shows its checkmark at full contrast from the start. With Submit on Return enabled in a compatible app, the plane is outlined while connecting and fills in when Return can send.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.1/yappy-0.5.1.zip" length="4324034" type="application/octet-stream" sparkle:edSignature="xhMOGhe3Im4DAegpm5ICmPXP2IA4LNcawbTenxN+1kxzKCHXHlEhM2NWPATBITEtBzZARSwhPd/5jHPbvUY3Aw=="/>
+        </item>
+        <item>
             <title>0.5.0</title>
             <pubDate>Tue, 15 Dec 2026 19:30:55 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
