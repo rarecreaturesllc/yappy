@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 struct Entry: Identifiable, Codable, Equatable {
@@ -141,8 +142,11 @@ enum Retention: Int, CaseIterable {
   nonisolated private static func persist(_ updated: [Entry], to file: URL) -> Bool {
     do {
       if updated.isEmpty {
-        if FileManager.default.fileExists(atPath: file.path) {
-          try FileManager.default.removeItem(at: file)
+        // Delete only the transcript file. FileManager.removeItem would recursively
+        // erase an unexpected directory at this path, including during startup.
+        return file.withUnsafeFileSystemRepresentation { path in
+          guard let path else { return false }
+          return unlink(path) == 0 || errno == ENOENT
         }
       } else {
         try FileManager.default.createDirectory(

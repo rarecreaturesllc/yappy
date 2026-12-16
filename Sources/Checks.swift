@@ -359,6 +359,18 @@ extension App {
     precondition(preserved == damaged)
     unreadable.clear()
     precondition(unreadable.problem == nil && !FileManager.default.fileExists(atPath: file.path))
+
+    // An unexpected folder is not our history file. Neither Delete All nor
+    // startup with retention off should remove anything inside it.
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+    let fixture = file.appending(path: "unrelated.txt")
+    try Data("keep".utf8).write(to: fixture)
+    let unexpected = History(directory: dir, defaults: defaults)
+    unexpected.clear()
+    precondition(unexpected.problem != nil && FileManager.default.fileExists(atPath: fixture.path))
+    defaults.set(Retention.off.rawValue, forKey: "retention")
+    let disabled = History(directory: dir, defaults: defaults)
+    precondition(disabled.problem != nil && FileManager.default.fileExists(atPath: fixture.path))
     print("Retention, restart, unreadable history and concurrent deletion checks passed")
   }
 }
