@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.3</title>
+            <pubDate>Wed, 16 Dec 2026 09:37:49 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>19</sparkle:version>
+            <sparkle:shortVersionString>0.5.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Clearing history now protects unrelated files if a folder is found where the transcript file should be.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.3/yappy-0.5.3.zip" length="4119076" type="application/octet-stream" sparkle:edSignature="qxqFdxtdcAohp0nRHc+m1hJNFgDPW1BOqam1HgqRCwvoWBWGS4vvV8qdo7ssbOtKstJdhTcq53BSRoiL2TjJCw=="/>
+        </item>
+        <item>
             <title>0.5.2</title>
             <pubDate>Tue, 15 Dec 2026 19:50:02 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -32,125 +44,6 @@ The simplified dog moves its jaw as you speak and rests during pauses. It stays 
 The recorder shows its checkmark at full contrast from the start. With Submit on Return enabled in a compatible app, the plane is outlined while connecting and fills in when Return can send.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.1/yappy-0.5.1.zip" length="4324034" type="application/octet-stream" sparkle:edSignature="xhMOGhe3Im4DAegpm5ICmPXP2IA4LNcawbTenxN+1kxzKCHXHlEhM2NWPATBITEtBzZARSwhPd/5jHPbvUY3Aw=="/>
-        </item>
-        <item>
-            <title>0.5.0</title>
-            <pubDate>Tue, 15 Dec 2026 19:30:55 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>16</sparkle:version>
-            <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Edit live dictation
-Click the words in the recorder to select, delete or replace them while the microphone stays on. Keep speaking to add more. Clearing the whole draft and finishing leaves your field and history unchanged.
-
-Submit on Return
-Turn this on in Settings if you want one Return to insert and send in compatible apps. Look for the paper plane in the recorder. The field handles its normal Return action, which can start a new line in a document. Browsers and live edits stay insert-only. Use your dictation shortcut or the checkmark to review before sending.
-
-Off by default. No new system permissions.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.0/yappy-0.5.0.zip" length="4318159" type="application/octet-stream" sparkle:edSignature="AvzWuRRydNBdgBfJvK0aSiH46VX2e2ZWPN9oH/1/Pc9Tg43tfVHKJO4GlCmZorodjXgS3Y1tCtHiwmAWxi9eCw=="/>
-        </item>
-        <item>
-            <title>0.4.5</title>
-            <pubDate>Tue, 15 Dec 2026 18:25:25 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>15</sparkle:version>
-            <sparkle:shortVersionString>0.4.5</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Press ⌥ Space to open the yappy recorder directly, without the “Getting ready” message or startup spinner. The dot turns red when the microphone is live.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.5/yappy-0.4.5.zip" length="4270038" type="application/octet-stream" sparkle:edSignature="6AOBe38djvXABI8Vw6QJjRi/9+0PbVRTRtwJNKPGKRZhhxeeWnhf2Wx7Oat4aA49ClgdOlDLUfj8ClZytIidBg=="/>
-        </item>
-        <item>
-            <title>0.4.4</title>
-            <pubDate>Tue, 15 Dec 2026 18:12:39 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>14</sparkle:version>
-            <sparkle:shortVersionString>0.4.4</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[The recorder now disappears as soon as your words are inserted. The brief “Sent to cursor” checkmark is gone in every app, including ChatGPT.
-
-If yappy can’t confirm an insertion, it still keeps your text available for Retry.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.4/yappy-0.4.4.zip" length="4266720" type="application/octet-stream" sparkle:edSignature="gPtEMzflcaEz10jTDsNUbc0yTHGa64UYdAnJrcyFBkvqRvcy7+x5AHoXerx4LoNrwsf6e8XA5di59FYkGM+mCA=="/>
-        </item>
-        <item>
-            <title>0.4.3</title>
-            <pubDate>Tue, 15 Dec 2026 17:11:05 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>13</sparkle:version>
-            <sparkle:shortVersionString>0.4.3</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[yappy connects to Safari faster on the first dictation. Inserting words in the middle of a sentence now respects nearby spaces, punctuation and emoji.
-
-When a Safari field rejects or shortens your dictation, yappy checks where the cursor landed and keeps the full transcript available if it cannot confirm the edit. Check the field before choosing Retry. Retry inserts the entire transcript.
-
-Direct insertion leaves the clipboard untouched and requires no additional permissions.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.3/yappy-0.4.3.zip" length="4059557" type="application/octet-stream" sparkle:edSignature="8zL5B5yHkco12BxB45ToprftRNQjQxrbZfN50TYniZCUjpEJ88bXwlBQxG9NXp+w6LeO1P3FKPnoVSAigM+9Cg=="/>
-        </item>
-        <item>
-            <title>0.4.2</title>
-            <pubDate>Tue, 15 Dec 2026 14:26:17 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>12</sparkle:version>
-            <sparkle:shortVersionString>0.4.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[See words sooner as you speak. yappy uses fast, on-device Apple previews and keeps your words on screen while Parakeet V3 finishes.
-
-After setup or an update, yappy refreshes its native input source and tries to reconnect to open editors automatically. If a field still doesn’t respond, click it and choose Retry. You can also drag the pending words into the field.
-
-No new permissions. Direct insertion keeps your clipboard untouched.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.2/yappy-0.4.2.zip" length="4053151" type="application/octet-stream" sparkle:edSignature="721HoJ3ALav3EhQXVgMpLzqpuuguX5qXN8KasVJ7olGxyztm3ElgbL0CRa/JkzKBRpe8pOtGyuv9H8UHLnboDg=="/>
-        </item>
-        <item>
-            <title>0.4.1</title>
-            <pubDate>Tue, 15 Dec 2026 14:11:18 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>11</sparkle:version>
-            <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[yappy now requests exclusive use of Option–Space while it runs. If another launcher still opens, choose Shift–Option–Space or Control–Option–Space in Settings. Look for the dog and the yappy name on the recorder.
-
-Native insertion starts connecting as you finish speaking. If an editor was running during setup and won’t connect, save your draft, quit and reopen that app once, then click the field and choose Retry. You can also drag the pending words into the field. No new permissions are required.
-
-Choose Text Insertion → Try sample text to check a field without using your microphone or adding anything to History.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.1/yappy-0.4.1.zip" length="3954295" type="application/octet-stream" sparkle:edSignature="pyt6q6t1srWQrqU0MBnyDbx/qfE8Fr8CDZXkx+M11qZLSQgbieD93I9qEPYcVSCYBCefM9pr7YOlXIPYv+D4Cw=="/>
-        </item>
-        <item>
-            <title>0.4.0</title>
-            <pubDate>Tue, 15 Dec 2026 12:54:11 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>10</sparkle:version>
-            <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Faster repeat dictation and more reliable capture of short, quiet and stereo speech. Option–Space still toggles by default. Choose Auto to tap for continuous dictation or hold to finish on release.
-
-The live overlay now shows elapsed time. Search History and insert a transcript at your cursor without using the clipboard. Hide live text to reduce background work.
-
-If an app still shows the old name “yap”, reopen it. If needed, sign out of macOS and back in.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.4.0/yappy-0.4.0.zip" length="3906804" type="application/octet-stream" sparkle:edSignature="4mWJWllMIE9B/p5s+vNwPYMZzeSJbFuMkuQsUS7tdtCjJqaO9zn0xYMRIdYwrIOLsrhdc6P84LiJFv17ve+eDA=="/>
-        </item>
-        <item>
-            <title>0.3.6</title>
-            <description>First Apple-notarized yappy release. Includes direct insertion with smart spacing, faster dictation, and System, Light and Dark appearances. macOS may ask you to confirm microphone access again when switching from a local build.</description>
-            <pubDate>Tue, 15 Dec 2026 11:25:30 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>9</sparkle:version>
-            <sparkle:shortVersionString>0.3.6</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.3.6/yappy-0.3.6.zip" length="3729890" type="application/octet-stream" sparkle:edSignature="LrxHUpgncmyn0mHGnKPznkfnq/GLFL3stUIv3bq8wctzEs4p9qux2wdSK+RO6tiq2lNiAkLx93uV7CO9KHH+DA=="/>
         </item>
     </channel>
 </rss>
