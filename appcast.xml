@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.8</title>
+            <pubDate>Thu, 17 Dec 2026 13:29:10 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>24</sparkle:version>
+            <sparkle:shortVersionString>0.5.8</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Adds Uninstall yappy to the disk image and the app bundle. It disables the keyboard input source, turns off Open at Login and moves yappy to the Trash after confirmation. Settings, dictation history and the downloaded model stay on your Mac. The menu bar is unchanged.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.8/yappy-0.5.8.zip" length="4934789" type="application/octet-stream" sparkle:edSignature="ljZu3/MLCiX+7614ljQP34CCdTXQC0yd75Lvoj2YdYmt9/HGcrGSO9sxXB/37v1MPIGYnMAo7LclffmdCLydBA=="/>
+        </item>
+        <item>
             <title>0.5.7</title>
             <pubDate>Thu, 17 Dec 2026 12:22:08 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -30,18 +42,6 @@ Setup hides the macOS Input menu for all keyboards once Yappy is enabled. You ca
             <description sparkle:format="plain-text"><![CDATA[Improves shortcut timing at the 300 ms threshold and rejects invalid audio samples before conversion.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.6/yappy-0.5.6.zip" length="4125279" type="application/octet-stream" sparkle:edSignature="lnlV/nSSIGCP2QwCk4l5XzxoG0zOSJBmj1BiXiV6cTWx6tQprqpqjcNRE3L06XS6RTYuIdy+1cK02usHc04bDw=="/>
-        </item>
-        <item>
-            <title>0.5.5</title>
-            <pubDate>Wed, 16 Dec 2026 17:46:38 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>21</sparkle:version>
-            <sparkle:shortVersionString>0.5.5</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[The yappy dog now barks with two little sound marks. Look for the updated artwork in the app icon, recorder, dashboard and installer.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.5/yappy-0.5.5.zip" length="4330546" type="application/octet-stream" sparkle:edSignature="Jis89IfvaqZ0uXsk51nnqSDLoqYyWJeHNtDkRWI7x3VzNJIyhu6pIYL8p4B16EYehf1asBfB2GVzt0rq+kptAw=="/>
         </item>
     </channel>
 </rss>
