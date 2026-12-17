@@ -12,7 +12,7 @@ func showError(_ error: Error) {
 let prompt = NSAlert()
 prompt.messageText = "Install yappy?"
 prompt.informativeText = """
-yappy will be installed in your Library’s Input Methods folder and open automatically.
+yappy will be installed in your Library’s Input Methods folder and open automatically. Setup hides the macOS Input menu for all keyboards. You can show it again in Keyboard settings.
 
 In yappy, download Parakeet V3. Then choose Enable input source under Insertion and approve the macOS prompt.
 """

@@ -64,6 +64,10 @@ final class App: NSObject, NSApplicationDelegate {
     (Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system)
       .apply()
     Insertion.shared.start()
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(inputSourcesChanged),
+      name: Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String), object: nil)
+    inputSourcesChanged()
     session.refreshInput()
     _ = updates
     session.history = history
@@ -288,6 +292,20 @@ final class App: NSObject, NSApplicationDelegate {
     guard window?.isVisible == true else { return }
     window.orderOut(nil)
     if NSApp.isActive { NSApp.hide(nil) }
+  }
+
+  // macOS can turn its global keyboard menu back on when the second
+  // source is enabled. Apply the setup default once, then respect changes.
+  @objc private func inputSourcesChanged() {
+    let defaults = UserDefaults.standard
+    let key = "didSetUpInputMenu"
+    guard !defaults.bool(forKey: key), Insertion.shared.ready else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+      guard !defaults.bool(forKey: key), Insertion.shared.ready else { return }
+      let domain = "com.apple.TextInputMenu" as CFString
+      CFPreferencesSetAppValue("visible" as CFString, kCFBooleanFalse, domain)
+      if CFPreferencesAppSynchronize(domain) { defaults.set(true, forKey: key) }
+    }
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {

@@ -401,9 +401,9 @@ private struct InsertionPage: View {
       .background(scheme.wash, in: RoundedRectangle(cornerRadius: 16))
       VStack(alignment: .leading, spacing: 7) {
         detail(
-          "Hide the “A” in the menu bar", symbol: "menubar.rectangle",
+          "Keyboard input menu", symbol: "menubar.rectangle",
           text:
-            "Turn off “Show Input menu in menu bar” for all keyboards. Leave yappy enabled. Its dog stays in the menu bar."
+            "Setup hides the Input menu for all keyboards. To bring it back, turn on “Show Input menu in menu bar.”"
         )
         Button {
           let keyboard = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"

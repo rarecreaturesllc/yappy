@@ -34,6 +34,8 @@ Use local, disposable drafts in TextEdit, Safari and Firefox. Start with a known
 
 Open [the local browser fixture](../Tests/Browser.html) in Safari, Firefox or Chrome. Click the menu bar dog and choose **Insertion → Try sample text**. The fixture uses only local fields and blocks form submissions. Reset restores the initial caret or selection. Use **Next** to move through the cases. The consecutive test needs two samples. The last field is a safe destination for Retry.
 
+With Safari open before installing the update, open a disposable tab and press ⌘L. Dictate a sample with ⌥ Space and finish with Return. Confirm the address bar contains the sample once, no search runs, and the keyboard layout is restored. Repeat with the existing address selected.
+
 In Safari, confirm the length-limited and canceled fields keep the whole sample available in the panel and receive only one attempt each. Some other browsers acknowledge an edit even if their page drops it. Check the actual field and the event counters in every browser. Test ⌥ Space and Return separately in an unsent draft.
 
 `./scripts/check-webkit.sh` runs the same fixture offline against WebKit’s native text input responder. The page supplies selection offsets and context in this test. It does not exercise the foreground application handoff, global shortcut or microphone. The full `./check.sh` includes this check.

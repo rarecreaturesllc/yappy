@@ -492,6 +492,16 @@ struct DictationDraft {
       .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  func copyTranscript(to board: NSPasteboard = .general) {
+    guard phase == .retry, !preview.isEmpty else { return }
+    board.prepareForNewContents(with: .currentHostOnly)
+    guard board.setString(preview, forType: .string) else {
+      notice = "Couldn’t copy. Drag the text instead."
+      return
+    }
+    cancel()
+  }
+
   func retryInsertion() {
     guard phase == .retry, !preview.isEmpty else { return }
     let token = generation
@@ -500,12 +510,16 @@ struct DictationDraft {
     phase = .finishing
     notice = ""
     operation = Task {
-      do { try await insert(text, token: token) } catch { if token == generation { fail(error) } }
+      do {
+        try await insert(text, token: token, manualRetry: retryTitle == "Retry")
+      } catch { if token == generation { fail(error) } }
     }
   }
 
-  private func insert(_ text: String, token: Int, saveToHistory: Bool = false) async throws {
-    let outcome = try await Insertion.shared.deliver(text)
+  private func insert(
+    _ text: String, token: Int, saveToHistory: Bool = false, manualRetry: Bool = false
+  ) async throws {
+    let outcome = try await Insertion.shared.deliver(text, manualRetry: manualRetry)
     guard token == generation else { return }
     if saveToHistory { stagedEntry = history?.add(text) }
     completeInsertion(outcome, text: text)

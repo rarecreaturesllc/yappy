@@ -79,7 +79,7 @@ extension App {
       ".build/finishing-dark.png")
     session.inputReady = true
     session.phase = .retry
-    session.notice = Insertion.Outcome.noConnection(app: "ChatGPT", predatesInstall: true).message
+    session.notice = Insertion.Outcome.noConnection(app: "Safari", predatesInstall: false).message
     save(
       Overlay(session: session, interactive: false).environment(\.colorScheme, .dark),
       ".build/retry-dark.png")
@@ -425,6 +425,19 @@ extension App {
     verify(
       Insertion.Outcome.disconnected(name: nil, launch: nil, installation: nil)
         == .noConnection(app: "the app", predatesInstall: false))
+    let staleSafari = Insertion.Outcome.disconnected(
+      name: "Safari", launch: old, installation: installed)
+    verify(staleSafari.message.contains("⌘V"))
+    for id in ["com.apple.Safari", "com.apple.SafariTechnologyPreview"] {
+      let automatic = Insertion.ConnectionStep.plan(for: id)
+      verify(automatic.first?.step == .direct && automatic.count > 2)
+      verify(automatic.dropFirst().allSatisfy { $0.step == .register })
+      verify(automatic.reduce(0) { $0 + $1.waitMS + 90 } < 2000)
+      verify(Insertion.ConnectionStep.plan(for: id, manualRetry: true).map { $0.step }
+        == [.direct, .register, .handoff])
+    }
+    verify(Insertion.ConnectionStep.plan(for: "test.editor").map { $0.step }
+      == [.direct, .handoff, .register, .cycleInPanel])
     let suite = UUID().uuidString
     let settings = UserDefaults(suiteName: suite)!
     defer { settings.removePersistentDomain(forName: suite) }
@@ -513,6 +526,16 @@ extension App {
     verify(!YapIsSafari("com.apple.Safari.WebApp"))
     print("Safari accepted, clipped, rejected and unconfirmed edits sent at most once")
     print("Disconnected app, missing caret and changing selection/composition checks passed")
+    let recovery = Session()
+    let local = NSPasteboard.withUniqueName()
+    defer { local.releaseGlobally() }
+    let clipboard = NSPasteboard.general.changeCount
+    recovery.completeInsertion(staleSafari, text: word)
+    verify(recovery.phase == .retry && recovery.preview == word)
+    recovery.copyTranscript(to: local)
+    verify(local.string(forType: .string) == word && recovery.phase == .ready)
+    verify(NSPasteboard.general.changeCount == clipboard)
+    print("Safari recovery keeps focus and copies only on request")
     let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
     let proxy = YapTestClient(editor)
     defer { withExtendedLifetime(proxy) {} }

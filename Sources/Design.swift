@@ -603,6 +603,10 @@ struct Overlay: View {
           .font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
           .padding(.leading, 6)
         Spacer(minLength: 0)
+        if session.retryTitle == "Retry" {
+          Button("Copy") { session.copyTranscript() }
+            .fixedSize().help("Copy transcript to paste with ⌘V")
+        }
         if session.inputReady {
           action(session.retryTitle, perform: session.retryInsertion)
         } else {

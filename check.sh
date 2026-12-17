@@ -12,6 +12,10 @@ ditto -x -k .build/yappy.zip "$work"
 # The real input method may already be running. Its registered name and
 # sandbox are off limits to a test copy, even one launched outside Finder.
 app="$work/yappy.app"
+# IMK unit tests use an in-process editor. Also verify that the signed app
+# can notify the focused editor when its keyboard input source changes.
+codesign -d --entitlements - --xml "$app" > "$work/signed.plist"
+test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.temporary-exception.mach-lookup.local-name:0' "$work/signed.plist")" = com.apple.tsm.portname
 identity="com.rarecreaturesllc.inputmethod.yap.check"
 for key in CFBundleIdentifier TISInputSourceID; do
     plutil -replace "$key" -string "$identity" "$app/Contents/Info.plist"
