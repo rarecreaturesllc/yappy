@@ -91,6 +91,13 @@ enum AudioChecks {
     try check(
       (try? interrupted.append(input)) == nil && (try? interrupted.audio()) == nil,
       "Invalid audio allowed a partial transcript")
+    input.floatChannelData![1][32] = 0
+    let tail = Capture(preview: false)
+    try tail.append(input)
+    input.floatChannelData![1][4799] = .nan
+    try check(
+      (try? tail.append(input)) == nil && (try? tail.audio()) == nil,
+      "Invalid audio in the converter delay allowed a partial transcript")
   }
 
   private static func verify(_ text: String) throws {

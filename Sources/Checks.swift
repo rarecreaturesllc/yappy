@@ -213,6 +213,17 @@ extension App {
     key.reset(releaseKey: true)
     edge(true, .ready, .hold, 8050, .start)
     edge(false, .preparing, .hold, 8150, .finish)
+    for (ms, expected) in [(563, GestureState.Action.none), (564, .finish), (565, .finish)] {
+      key.reset(releaseKey: true)
+      edge(true, .ready, .auto, 264, .start)
+      edge(false, .listening, .auto, ms, expected)
+    }
+    // Subtracting these timestamps rounds the exact Auto boundary down.
+    edge(true, .ready, .auto, 32000, .start)
+    edge(false, .listening, .auto, 32300, .finish)
+    edge(true, .finishing, .auto, 64000, .none)
+    edge(false, .finishing, .auto, 64300, .none)
+    precondition(!key.pending && !key.resume(at: 64.4))
     print("Toggle, hold, auto, pending presses, timeout and cancellation passed")
   }
 

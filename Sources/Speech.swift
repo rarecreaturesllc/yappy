@@ -375,6 +375,18 @@ final class Capture {
     try lock.withLock {
       guard !stopped, !failed, input.frameLength > 0 else { return 0 }
       do {
+        // The converter may delay the final frames past stop. Check float input
+        // before conversion so even a corrupt tail invalidates the recording.
+        if let channels = input.floatChannelData {
+          let frames = Int(input.frameLength)
+          let stride = input.stride
+          for channel in 0..<Int(input.format.channelCount) {
+            let data = channels[channel]
+            for i in 0..<frames where !data[i * stride].isFinite {
+              throw VoiceError.audio
+            }
+          }
+        }
         // The format reported before engine.start() can differ from the first
         // delivered buffer. Bind once to the actual stream, then keep its state.
         if converter == nil { converter = try Resampler(input.format, Self.format) }

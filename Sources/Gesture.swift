@@ -12,7 +12,7 @@ struct GestureState {
     let time: TimeInterval
     // A tap locks Auto on. A held key finishes on release.
     func finishes(onRelease time: TimeInterval) -> Bool {
-      mode == .hold || (mode == .auto && time - self.time >= 0.300)
+      mode == .hold || (mode == .auto && time >= (self.time + 0.300).nextDown)
     }
   }
 
