@@ -27,6 +27,15 @@ framework="$app/Contents/Frameworks/Sparkle.framework"
 ditto --norsrc --noextattr "$(dirname "$bin")/Sparkle.framework" "$framework"
 cp -f .build/artifacts/sparkle/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
 codesign --verify --deep --strict "$framework"
+helper="$app/Contents/Helpers/Uninstall yappy.app"
+mkdir -p "$helper/Contents/"{MacOS,Resources}
+cp "$app/Contents/Resources/yappy.icns" "$helper/Contents/Resources/"
+swiftc -warnings-as-errors -O -target arm64-apple-macos26.0 Installer/Install.swift Uninstaller/*.swift -o "$helper/Contents/MacOS/Uninstaller"
+cp Uninstaller/Info.plist "$helper/Contents/"
+for key in CFBundleShortVersionString CFBundleVersion; do
+  plutil -insert "$key" -string "$(plutil -extract "$key" raw Info.plist)" "$helper/Contents/Info.plist"
+done
+codesign --sign - "$helper"
 codesign --force --sign - --entitlements yappy.entitlements "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent --norsrc "$app" .build/yappy.zip

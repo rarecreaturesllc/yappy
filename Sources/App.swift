@@ -2,6 +2,7 @@ import AVFoundation
 import Carbon.HIToolbox
 import Combine
 import InputBridge
+import ServiceManagement
 import Sparkle
 import Speech
 import SwiftUI
@@ -9,6 +10,14 @@ import SwiftUI
 @main @MainActor
 final class App: NSObject, NSApplicationDelegate {
   static func main() {
+    // SMAppService.mainApp must run in the installed app's bundle.
+    if CommandLine.arguments.dropFirst() == ["--disable-login-for-uninstall"] {
+      let service = SMAppService.mainApp
+      if service.status == .enabled || service.status == .requiresApproval {
+        do { try service.unregister() } catch { exit(1) }
+      }
+      exit(0)
+    }
     let app = NSApplication.shared
     let delegate = App()
     app.delegate = delegate

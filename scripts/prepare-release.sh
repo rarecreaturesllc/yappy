@@ -30,6 +30,7 @@ sign_code() {
 for part in "$f"/XPCServices/*.xpc "$f/Autoupdate" "$f/Updater.app" "$framework"; do
   sign_code "$part"
 done
+sign_code "$app/Contents/Helpers/Uninstall yappy.app"
 sign_code --entitlements yappy.entitlements "$app"
 codesign --verify --strict --deep "$app"
 ditto -c -k --keepParent --norsrc "$app" "$work/notary.zip"

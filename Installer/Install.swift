@@ -11,7 +11,7 @@ struct Installer {
   let archive: URL
   let library: URL
 
-  private func run(_ path: String, _ arguments: [String]) throws {
+  private static func run(_ path: String, _ arguments: [String]) throws {
     let tool = Process()
     tool.executableURL = URL(fileURLWithPath: path)
     tool.arguments = arguments
@@ -22,9 +22,9 @@ struct Installer {
     }
   }
 
-  private func verifiedBuild(_ app: URL) throws -> Int {
+  static func verifiedBuild(_ app: URL) throws -> Int {
     let requirement = "anchor apple generic and certificate leaf[subject.OU] = KTV2G3Z883 and identifier \"\(Self.identifier)\""
-    try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=" + requirement, app.path])
+    try Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=" + requirement, app.path])
     let plist = try Data(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
     let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
     guard let version = info?["CFBundleVersion"] as? String, let build = Int(version) else {
@@ -41,15 +41,15 @@ struct Installer {
     let stage = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
                            appropriateFor: folder, create: true)
     defer { try? fm.removeItem(at: stage) }
-    try run("/usr/bin/ditto", ["-xk", archive.path, stage.path])
+    try Self.run("/usr/bin/ditto", ["-xk", archive.path, stage.path])
     let source = stage.appendingPathComponent("yappy.app")
-    let build = try verifiedBuild(source)
+    let build = try Self.verifiedBuild(source)
     if fm.fileExists(atPath: target.path) {
       guard try target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
         throw InstallError("The existing yappy.app is a symbolic link. Move it aside and try again.")
       }
       let existing: Int
-      do { existing = try verifiedBuild(target) } catch {
+      do { existing = try Self.verifiedBuild(target) } catch {
         throw InstallError("There’s an unrecognized item at \(target.path). Move it aside and try again.")
       }
       if existing >= build { return target }

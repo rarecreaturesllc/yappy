@@ -74,6 +74,14 @@ Press **⌘ F** in History to search. Choose **Insert**, click a text field and 
 
 Audio stays in memory. [FluidAudio](https://github.com/FluidInference/FluidAudio) runs Parakeet V3 locally. The model warms at launch and unloads after five idle minutes. For a faster US English preview, yappy prepares one on-device Apple speech analyzer without opening the microphone. It uses installed dictation assets when available and otherwise requests fast partial speech results. Words stay visible during final processing. Apple Speech can also provide a fallback transcript. The final Parakeet pass can finish independently of the preview. The app uses the network for model downloads and update checks. macOS may download Apple speech assets. There is no cloud transcription or yappy account.
 
+## Uninstall
+
+Finish dictating, open the disk image and double-click **Uninstall yappy**. If you updated through Sparkle, you can also press **⇧⌘G** in Finder, enter `~/Library/Input Methods/yappy.app/Contents/Helpers/` and open **Uninstall yappy** there.
+
+After confirmation, the uninstaller disables yappy’s keyboard input source, quits yappy, turns off Open at Login and moves the app to the Trash. For versions before 0.5.8, turn off Open at Login yourself first. Settings, history and the downloaded model stay on your Mac. To remove transcripts too, use **Delete All** in History before uninstalling.
+
+To list yappy in Peel, add `~/Library/Input Methods` under **Settings → General → App Folders**. Use yappy’s own uninstaller for keyboard and login cleanup.
+
 ## Updates and development
 
 Right-click the dog and choose **Check for Updates…**, or enable automatic checks in Settings. [Sparkle](https://sparkle-project.org/) verifies the archive with yappy’s embedded Ed25519 public key before extraction. To verify a downloaded archive separately, check out its matching source and run `swift scripts/verify-update.swift appcast.xml /path/to/yappy-version.zip`.

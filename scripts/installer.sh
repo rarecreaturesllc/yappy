@@ -17,7 +17,7 @@ ditto -xk "$1" "$work/check"
 payload="$work/check/yappy.app"
 xcrun stapler validate "$payload"
 test "$(plutil -extract CFBundleVersion raw "$payload/Contents/Info.plist")" = "$build"
-swiftc -warnings-as-errors Installer/Install.swift Tests/InstallerChecks.swift -o "$work/check-install"
+swiftc -warnings-as-errors Installer/Install.swift Uninstaller/Remove.swift Tests/InstallerChecks.swift -o "$work/check-install"
 "$work/check-install" "$1"
 cp "$payload/Contents/Resources/yappy.icns" "$contents/Resources/"
 swiftc -O -target arm64-apple-macos26.0 Installer/*.swift -o "$contents/MacOS/Installer"
@@ -34,6 +34,7 @@ cat > "$contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 </dict></plist>
 PLIST
+ditto "$payload/Contents/Helpers/Uninstall yappy.app" "$work/image/Uninstall yappy.app"
 chmod -R a+rX "$work/image"
 codesign --timestamp --options runtime --sign "$DEVELOPER_ID_APPLICATION" "$app"
 codesign --verify --strict --deep "$app"

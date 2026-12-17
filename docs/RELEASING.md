@@ -53,6 +53,6 @@ The app’s stable bundle ID, connection name and Sparkle keychain account retai
 
 ## Website disk image
 
-After verifying the signed update ZIP, run `./scripts/installer.sh /path/to/yappy-VERSION.zip` with the same signing environment as prepare-release.sh. This uses the ZIP unchanged, tests installation in a temporary Library, and signs and notarizes the installer disk image in `.build/out/`. Keep the ZIP for Sparkle.
+After verifying the signed update ZIP, run `./scripts/installer.sh /path/to/yappy-VERSION.zip` with the same signing environment as prepare-release.sh. This uses the ZIP unchanged, tests installation and simulated removal in a temporary Library, and signs and notarizes the installer disk image in `.build/out/`. Keep the ZIP for Sparkle.
 
-Mount the image and check Install yappy.app with Gatekeeper. Publish the DMG under /downloads/ on both sites and update the yappy pages to point to the new filename. Check the live SHA-256 against the local image.
+Mount the image and check both Install yappy.app and Uninstall yappy.app with Gatekeeper. Verify Cancel leaves the installation intact. Test confirmed removal only in a disposable account with a second keyboard layout and Open at Login enabled. Publish the DMG under /downloads/ on both sites and update the yappy pages to point to the new filename. Check the live SHA-256 against the local image.
