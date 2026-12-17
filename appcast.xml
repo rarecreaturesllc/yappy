@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.6</title>
+            <pubDate>Thu, 17 Dec 2026 09:52:22 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>22</sparkle:version>
+            <sparkle:shortVersionString>0.5.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Improves shortcut timing at the 300 ms threshold and rejects invalid audio samples before conversion.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.6/yappy-0.5.6.zip" length="4125279" type="application/octet-stream" sparkle:edSignature="lnlV/nSSIGCP2QwCk4l5XzxoG0zOSJBmj1BiXiV6cTWx6tQprqpqjcNRE3L06XS6RTYuIdy+1cK02usHc04bDw=="/>
+        </item>
+        <item>
             <title>0.5.5</title>
             <pubDate>Wed, 16 Dec 2026 17:46:38 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -32,46 +44,6 @@ To hide the macOS keyboard icon, choose Insertion → Open Text Input Settings a
 For a new installation, open the DMG, double-click Install yappy and choose Install.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.4/yappy-0.5.4.zip" length="4336684" type="application/octet-stream" sparkle:edSignature="0bKfWvAWv0I3tm9s92Kw3ujw6Sg/9eGQovjaUu1aebfI05SwS0quEPh1WGwYNtj+cdYrS3DWJzBX5sRR7HX9CQ=="/>
-        </item>
-        <item>
-            <title>0.5.3</title>
-            <pubDate>Wed, 16 Dec 2026 09:37:49 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>19</sparkle:version>
-            <sparkle:shortVersionString>0.5.3</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Clearing history now protects unrelated files if a folder is found where the transcript file should be.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.3/yappy-0.5.3.zip" length="4119076" type="application/octet-stream" sparkle:edSignature="qxqFdxtdcAohp0nRHc+m1hJNFgDPW1BOqam1HgqRCwvoWBWGS4vvV8qdo7ssbOtKstJdhTcq53BSRoiL2TjJCw=="/>
-        </item>
-        <item>
-            <title>0.5.2</title>
-            <pubDate>Tue, 15 Dec 2026 19:50:02 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>18</sparkle:version>
-            <sparkle:shortVersionString>0.5.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Click the menu bar dog to open Settings. Click again to close the window. Right-click or Control-click still opens the menu.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.2/yappy-0.5.2.zip" length="4324754" type="application/octet-stream" sparkle:edSignature="FF8n4WIyG4na9rkfc8p2Fpf985SMNQKqOcVIhr9YhzfDPrtxmB/iCRwBhMRykon6o6PPlxoWDd67oRtJ/wvoDQ=="/>
-        </item>
-        <item>
-            <title>0.5.1</title>
-            <pubDate>Tue, 15 Dec 2026 19:44:16 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>17</sparkle:version>
-            <sparkle:shortVersionString>0.5.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Click the menu bar dog to open Settings. Right-click or Control-click for Settings, Check for Updates and Quit yappy.
-
-The simplified dog moves its jaw as you speak and rests during pauses. It stays still with Reduce Motion enabled.
-
-The recorder shows its checkmark at full contrast from the start. With Submit on Return enabled in a compatible app, the plane is outlined while connecting and fills in when Return can send.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.1/yappy-0.5.1.zip" length="4324034" type="application/octet-stream" sparkle:edSignature="xhMOGhe3Im4DAegpm5ICmPXP2IA4LNcawbTenxN+1kxzKCHXHlEhM2NWPATBITEtBzZARSwhPd/5jHPbvUY3Aw=="/>
         </item>
     </channel>
 </rss>
