@@ -1,6 +1,6 @@
 import SwiftUI
 
-// A single-color profile drawn at status-bar scale. Only the jaw moves.
+// A single-color profile drawn at status-bar scale.
 struct MenuDog: View {
   let frame: Int
   static let steps = 6
@@ -25,6 +25,15 @@ struct MenuDog: View {
           control1: CGPoint(x: 14.8, y: jaw + 3.6), control2: CGPoint(x: 7.6, y: 19.5))
       }
       context.stroke(head, with: .color(.black), style: style)
+      if opening >= 0.5 {
+        let bark = Path { p in
+          p.move(to: CGPoint(x: 18.4, y: 14.7))
+          p.addLine(to: CGPoint(x: 21.2, y: 13.6))
+          p.move(to: CGPoint(x: 18.4, y: 16.9))
+          p.addLine(to: CGPoint(x: 21.2, y: 18))
+        }
+        context.stroke(bark, with: .color(.black), style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
+      }
       let ear = Path { p in
         p.move(to: CGPoint(x: 8, y: 4.2))
         p.addCurve(

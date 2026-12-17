@@ -58,20 +58,6 @@ struct Pup: View {
           style: StrokeStyle(
             lineWidth: weight, lineCap: .round, lineJoin: .round))
       }
-      // Open jaw, tongue, and muzzle
-      draw(ink) { p in
-        p.move(to: CGPoint(x: 66, y: 108))
-        p.addQuadCurve(to: CGPoint(x: 143, y: 95), control: CGPoint(x: 100, y: 92))
-        p.addQuadCurve(to: CGPoint(x: 109, y: 159), control: CGPoint(x: 156, y: 146))
-        p.closeSubpath()
-      }
-      draw(Color(red: 1, green: 0.46, blue: 0.42), 5) { p in
-        p.move(to: CGPoint(x: 107, y: 132))
-        p.addCurve(
-          to: CGPoint(x: 157, y: 133), control1: CGPoint(x: 132, y: 115),
-          control2: CGPoint(x: 162, y: 99))
-        p.addQuadCurve(to: CGPoint(x: 118, y: 156), control: CGPoint(x: 151, y: 151))
-      }
       draw(paper) { p in
         p.move(to: CGPoint(x: 48, y: 144))
         p.addCurve(
@@ -101,7 +87,7 @@ struct Pup: View {
         p.move(to: CGPoint(x: 91, y: 85))
         p.addQuadCurve(to: CGPoint(x: 112, y: 77), control: CGPoint(x: 94, y: 70))
       }
-      for (x, y, a, b) in [(129, 36, 134, 19), (148, 39, 162, 25), (168, 44, 184, 40)] {
+      for (x, y, a, b) in [(151, 121, 173, 111), (153, 134, 175, 140)] {
         draw(nil, 6) { p in
           p.move(to: CGPoint(x: x, y: y))
           p.addLine(to: CGPoint(x: a, y: b))
