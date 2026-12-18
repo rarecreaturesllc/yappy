@@ -309,6 +309,171 @@ extension App {
     print("Immediate dismissal after insertion and visible recovery on failure passed")
   }
 
+  // No pasteboard. Either call can synchronously cancel or replace the retry.
+  private func testRetryCopy() throws {
+    let recorder = Session()
+    recorder.prepared = false
+    let original = "pending 🌱"
+    var failures = [String]()
+    for event in ["steady", "cancel", "replace", "same"] {
+      for duringWrite in [false, true] {
+        for success in [false, true] {
+          recorder.cancel()
+          recorder.preview = original
+          recorder.phase = .retry
+          var prepared = 0
+          var writes = [String]()
+          let replacement = event == "same" ? original : "new retry"
+          func interrupt() {
+            guard event != "steady" else { return }
+            recorder.cancel()
+            if event != "cancel" {
+              recorder.preview = replacement
+              recorder.notice = "new notice"
+              recorder.phase = .retry
+            }
+          }
+          recorder.copyTranscript(prepare: {
+            prepared += 1
+            if !duringWrite { interrupt() }
+          }, write: { text in
+            writes.append(text)
+            if duringWrite { interrupt() }
+            return success
+          })
+          let normal = event == "steady"
+          let dismissed = normal ? success : event == "cancel"
+          let expected = dismissed ? "" : normal ? original : replacement
+          let noticeOK = dismissed ? recorder.notice.isEmpty
+            : normal ? !recorder.notice.isEmpty : recorder.notice == "new notice"
+          if prepared != 1 || writes != (normal || duringWrite ? [original] : [])
+            || recorder.phase != (dismissed ? .ready : .retry) || recorder.preview != expected || !noticeOK
+          {
+            failures.append(event + (duringWrite ? " at write" : " at prepare") + (success ? " success" : " denied"))
+          }
+        }
+      }
+    }
+    if !failures.isEmpty {
+      print("Retry copy failures", failures)
+      throw NSError(domain: "RetryCopyChecks", code: 1)
+    }
+    print("16 synthetic copy, denial and replacement checks passed")
+  }
+
+  private func testRetryOwnership() throws {
+    let id = UUID().uuidString
+    let dir = URL.temporaryDirectory.appending(path: id)
+    let defaults = UserDefaults(suiteName: id)!
+    defer {
+      defaults.removePersistentDomain(forName: id)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    let store = History(directory: dir, defaults: defaults)
+    let recorder = Session()
+    recorder.prepared = false
+    recorder.history = store
+    var failures = [String]()
+    let now = Date()
+    let text = "Å"
+    for action in ["remove", "clear", "expire", "off", "wrongId", "wrongUnits", "valid"] {
+      for duringHide in [false, true] {
+        store.clear()
+        store.set(.day)
+        let row = store.add(text, at: now)!
+        func prune() {
+          switch action {
+          case "remove": store.remove(row)
+          case "clear": store.clear()
+          case "expire": store.expire(now.addingTimeInterval(86400))
+          case "off": store.set(.off)
+          default: break
+          }
+        }
+        if !duringHide { prune() }
+        recorder.hideDashboard = { if duringHide { prune() } }
+        recorder.stageForInsertion(action == "wrongUnits" ? "Å" : text,
+                                   entryID: action == "wrongId" ? UUID() : row)
+        let valid = action == "valid"
+        if recorder.phase != (valid ? .retry : .ready)
+          || !recorder.preview.utf16.elementsEqual((valid ? text : "").utf16)
+        {
+          failures.append(action + (duringHide ? " during hide" : " before click"))
+        }
+        recorder.cancel()
+      }
+    }
+    recorder.hideDashboard = {}
+    store.set(.off)
+    for action in ["deleted row", "stale error", "setup", "cancel"] {
+      recorder.preview = "only remaining copy"
+      recorder.phase = .retry
+      switch action {
+      case "deleted row": recorder.stageForInsertion("deleted", entryID: UUID())
+      case "stale error": recorder.resolveError()
+      case "setup": recorder.toggle() // No model prepared, no capture.
+      default: recorder.cancel()
+      }
+      let discard = action == "cancel"
+      if recorder.phase != (discard ? .ready : .retry)
+        || recorder.preview != (discard ? "" : "only remaining copy")
+      {
+        failures.append(action)
+      }
+      recorder.cancel()
+    }
+    for action in ["valid", "denied", "before", "during", "wrongUnits"] {
+      store.set(.day)
+      store.clear()
+      let row = store.add(text, at: now)!
+      let selected = Entry(id: row, date: now, text: action == "wrongUnits" ? "Å" : text)
+      if action == "before" { store.remove(row) }
+      var preparations = 0
+      var writes = [String]()
+      let copied = recorder.copyHistory(selected, prepare: {
+        preparations += 1
+        if action == "during" { store.remove(row) }
+      }, write: {
+        writes.append($0)
+        return action != "denied"
+      })
+      if preparations != (["before", "wrongUnits"].contains(action) ? 0 : 1)
+        || writes != (["valid", "denied"].contains(action) ? [text] : [])
+        || copied != (action == "valid")
+      {
+        failures.append("history copy " + action)
+      }
+    }
+    store.set(.off)
+    for event in ["secure", "microphone", "device", "audio", "discard", "prune", "newer"] {
+      recorder.cancel()
+      recorder.preview = "only copy"
+      recorder.phase = .retry
+      if let token = recorder.prepareStart(secure: event == "secure") {
+        if event == "discard" { recorder.cancel() }
+        if event == "prune" { store.clear() }
+        if event == "newer" {
+          recorder.phase = .listening
+          recorder.editPreview("manual edit")
+        }
+        let failure: VoiceError = event == "device" ? .device : event == "audio" ? .audio : .microphone
+        recorder.startFailed(failure, token: token)
+      }
+      let expected = ["discard", "prune"].contains(event) ? "" : event == "newer" ? "manual edit" : "only copy"
+      if recorder.preview != expected || (expected == "only copy" && recorder.phase != .retry)
+        || !store.entries.isEmpty
+      {
+        failures.append("start " + event)
+      }
+    }
+    recorder.cancel()
+    if !failures.isEmpty {
+      print("Retry ownership failures", failures)
+      throw NSError(domain: "RetryOwnershipChecks", code: 1)
+    }
+    print("18 retry ownership, 5 history copy and 7 startup checks passed")
+  }
+
   private func testHistoryDeletion() throws {
     let files = FileManager.default
     let now = Date()
@@ -473,6 +638,8 @@ extension App {
   }
 
   func testHistory() throws {
+    try testRetryCopy()
+    try testRetryOwnership()
     try testHistoryDeletion()
     try testInterruptedHistory()
     let id = UUID().uuidString

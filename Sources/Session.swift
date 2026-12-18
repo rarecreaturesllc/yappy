@@ -85,11 +85,14 @@ struct DictationDraft {
   private var recover: (() -> Void)?
   func refreshInput() { inputReady = Insertion.shared.ready }
   func resolveError() {
+    guard phase == .error else { return }
     let action = recover
     cancel()
     action?()
   }
   private var stagedEntry: UUID?
+  // A failed microphone start must not destroy the only copy of an unsaved retry.
+  private var startupRetry: String?
   private var permit: UUID?
   private var finalized: String?
 
@@ -122,10 +125,24 @@ struct DictationDraft {
     stageForInsertion("Hello from yappy.")
   }
 
+  private func owns(_ text: String, id: UUID) -> Bool {
+    guard let history, history.recordingPermit != nil else { return false }
+    return history.entries.contains {
+      $0.id == id && $0.text.utf16.elementsEqual(text.utf16)
+        && (history.retention == .forever
+          || $0.date.addingTimeInterval(Double(history.retention.rawValue) * 86400) > Date())
+    }
+  }
+
   func stageForInsertion(_ text: String, entryID: UUID? = nil) {
-    guard !busy, !text.isEmpty else { return }
-    cancel()
+    func valid() -> Bool { entryID.map { owns(text, id: $0) } ?? true }
+    guard !busy, !text.isEmpty, valid() else { return }
+    let token = generation
     hideDashboard()
+    // Hiding the dashboard can reenter the app and revoke the selected row.
+    guard token == generation, !busy, valid() else { return }
+    cancel()
+    guard generation == token + 1, phase == .ready, valid() else { return }
     stagedEntry = entryID
     preview = text
     retryTitle = "Insert"
@@ -144,6 +161,7 @@ struct DictationDraft {
     didSet {
       oldValue?.didPrune = nil
       history?.didPrune = { [weak self] entries in
+        if entries.isEmpty { self?.startupRetry = nil }
         guard let self, let staged = self.stagedEntry,
           !entries.contains(where: { $0.id == staged })
         else { return }
@@ -239,6 +257,7 @@ struct DictationDraft {
   }
 
   func cancel(preservingPress: Bool = false) {
+    startupRetry = nil
     endEditing()
     Insertion.shared.reset()
     generation += 1
@@ -296,17 +315,7 @@ struct DictationDraft {
       showSetup()
       return
     }
-    if phase != .ready { cancel(preservingPress: true) }
-    guard !IsSecureEventInputEnabled() else {
-      notice = "Secure input is on. Choose a regular text field."
-      phase = .error
-      return
-    }
-    idle?.cancel()
-    let token = generation
-    meter.reset()
-    beginHistory()
-    phase = .preparing
+    guard let token = prepareStart(secure: IsSecureEventInputEnabled()) else { return }
     operation = Task {
       do {
         if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
@@ -342,6 +351,7 @@ struct DictationDraft {
             }
           }
         }
+        startupRetry = nil
         startedAt = Date()
         phase = .listening
         warmModel()
@@ -355,8 +365,44 @@ struct DictationDraft {
           try? await Task.sleep(for: .seconds(Capture.maximumSeconds))
           if !Task.isCancelled && token == generation { finish() }
         }
-      } catch { if token == generation { fail(error) } }
+      } catch { startFailed(error, token: token) }
     }
+  }
+
+  func prepareStart(secure: @autoclosure () -> Bool) -> Int? {
+    let retry = phase == .retry && retryTitle == "Retry" && stagedEntry == nil && !preview.isEmpty
+    let previous = retry ? preview : nil
+    if phase != .ready {
+      let before = generation
+      cancel(preservingPress: true)
+      guard generation == before + 1, phase == .ready else { return nil }
+    }
+    guard !secure() else {
+      notice = "Secure input is on. Choose a regular text field."
+      if let previous { preview = previous }
+      phase = retry ? .retry : .error
+      return nil
+    }
+    idle?.cancel()
+    let token = generation
+    meter.reset()
+    beginHistory()
+    startupRetry = previous
+    phase = .preparing
+    return token
+  }
+
+  func startFailed(_ error: Error, token: Int) {
+    guard token == generation, phase == .preparing, preview.isEmpty else { return }
+    guard let previous = startupRetry else {
+      fail(error)
+      return
+    }
+    cancel()
+    guard generation == token + 1, phase == .ready else { return }
+    preview = previous
+    notice = error.localizedDescription
+    phase = .retry
   }
 
   private func startPreview(_ capture: Capture) {
@@ -524,10 +570,30 @@ struct DictationDraft {
       .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  func copyHistory(_ entry: Entry, prepare: () -> Void, write: (String) -> Bool) -> Bool {
+    guard owns(entry.text, id: entry.id) else { return false }
+    prepare()
+    guard owns(entry.text, id: entry.id) else { return false }
+    return write(entry.text)
+  }
+
   func copyTranscript(to board: NSPasteboard = .general) {
+    copyTranscript(prepare: { board.prepareForNewContents(with: .currentHostOnly) },
+                   write: { board.setString($0, forType: .string) })
+  }
+
+  func copyTranscript(prepare: () -> Void, write: (String) -> Bool) {
     guard phase == .retry, !preview.isEmpty else { return }
-    board.prepareForNewContents(with: .currentHostOnly)
-    guard board.setString(preview, forType: .string) else {
+    let token = generation
+    let text = preview
+    func current() -> Bool {
+      token == generation && phase == .retry && preview.utf16.elementsEqual(text.utf16)
+    }
+    prepare()
+    guard current() else { return }
+    let copied = write(text)
+    guard current() else { return }
+    guard copied else {
       notice = "Couldn’t copy. Drag the text instead."
       return
     }

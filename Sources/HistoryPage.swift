@@ -144,8 +144,9 @@ private struct TranscriptRow: View {
         InsertButton(session: session, entry: entry)
         Button {
           let board = NSPasteboard.general
-          board.prepareForNewContents(with: .currentHostOnly)
-          if board.setString(entry.text, forType: .string) { copied = true }
+          copied = session.copyHistory(entry,
+            prepare: { board.prepareForNewContents(with: .currentHostOnly) },
+            write: { board.setString($0, forType: .string) })
         } label: {
           Image(systemName: copied ? "checkmark" : "doc.on.doc")
             .frame(width: 26, height: 26).contentShape(Rectangle())
