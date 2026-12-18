@@ -66,3 +66,30 @@
 (assert (and finalProbe (or (> (- wake deadline) 6) samePublication (>= seen deadline))))
 (check-sat) ; unsat
 (pop)
+; Model an edit that changes code unit k in a same-length selection.
+; Exact replies assumed, no statements about unobserved focus changes.
+(declare-const length Int)
+(declare-const k Int)
+(define-fun inRange () Bool (and (> length 0) (>= k 0) (< k length)))
+(define-fun observed () Bool (or (<= length 8) (< k 4) (>= k (- length 4))))
+(push)
+(assert (and inRange (= length 3) (>= k 2)))
+(check-sat) ; sat, the old prefix misses the third unit
+(get-value (k))
+(pop)
+(push)
+(assert (and inRange (<= length 8) (not observed)))
+(check-sat) ; unsat, every code unit of a short selection is compared
+(pop)
+(push)
+(assert (and inRange (= length 9) (not observed)))
+(check-sat) ; sat, a change to a single middle unit can still go unnoticed
+(get-value (k))
+(pop)
+(push)
+(assert (and inRange (> length 8)))
+; [0,4) and [length-4,length) are ordered, in bounds and disjoint.
+(assert (or (> 4 (- length 4)) (> (+ (- length 4) 4) length)
+            (< (- length 4) 0) (> 4 length)))
+(check-sat) ; unsat
+(pop)

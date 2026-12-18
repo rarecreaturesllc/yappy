@@ -86,14 +86,19 @@ BOOL YapCanReceiveReturn(id obj, NSString *target) {
     } @catch (NSException *exception) { return NO; }
 }
 
-// Compare at most two UTF-16 units inside the selection. A single high
-// surrogate cannot distinguish many different emoji. Clients can return
-// a longer grapheme than requested, so only keep the requested prefix.
-static uint32_t YapSelectionPrefix(id<IMKTextInput> client, NSRange selection) {
-    NSUInteger n = MIN(selection.length, 2);
-    NSString *value = [client attributedSubstringFromRange:NSMakeRange(selection.location, n)].string;
-    if (value.length < n) return 0;
-    return ((uint32_t)[value characterAtIndex:0] << 16) | (n == 2 ? [value characterAtIndex:1] : 0);
+// Keep at most eight UTF-16 units on the stack. Never read outside the
+// selection. A long selection can still change in its unsampled middle.
+static BOOL YapSelectionSample(id<IMKTextInput> client, NSRange selection, unichar sample[8]) {
+    NSUInteger count = selection.length <= 8 ? selection.length : 4;
+    NSString *first = [client attributedSubstringFromRange:NSMakeRange(selection.location, count)].string;
+    if (first.length < count) return NO;
+    [first getCharacters:sample range:NSMakeRange(0, count)];
+    if (selection.length <= 8) return YES;
+    NSRange end = NSMakeRange(NSMaxRange(selection) - 4, 4);
+    NSString *last = [client attributedSubstringFromRange:end].string;
+    if (last.length < 4) return NO;
+    [last getCharacters:sample + 4 range:NSMakeRange(last.length - 4, 4)];
+    return YES;
 }
 
 static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forReturn,
@@ -106,19 +111,26 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
         if (!identifier.length) return YapDeliveryConnecting;
         if (![identifier isEqualToString:target]) return YapDeliveryUnavailable;
         NSRange caret = [client selectedRange];
-        if (caret.location >= NSNotFound || caret.length >= NSNotFound) return YapDeliveryNoCaret;
+        if (caret.location >= NSNotFound || caret.length >= NSNotFound - caret.location)
+            return YapDeliveryNoCaret;
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
-        uint32_t anchor = caret.length ? YapSelectionPrefix(client, caret) : 0;
-        if (caret.length && !anchor) return YapDeliveryBlocked;
-        if (!caret.length) text = YapSpacedText(client, text, caret.location);
-        // Calls to the remote text client can pump the run loop. Revalidate
-        // after probing spacing, at the last point before the one-way insert.
-        if (!NSEqualRanges(caret, [client selectedRange])) return YapDeliveryBlocked;
-        if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
-        if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
-            return YapDeliveryBlocked;
-        if (caret.length && (YapSelectionPrefix(client, caret) != anchor || !mayCommit()))
-            return YapDeliveryBlocked;
+        unichar anchor[8], current[8];
+        if (caret.length) {
+            if (!mayCommit() || !YapSelectionSample(client, caret, anchor)) return YapDeliveryBlocked;
+        } else {
+            text = YapSpacedText(client, text, caret.location);
+        }
+        // A remote read can pump the run loop. Check again after comparing
+        // selections so moving the caret during the last reply cancels the edit.
+        for (int pass = 0; pass < 2; pass++) {
+            if (!NSEqualRanges(caret, [client selectedRange])) return YapDeliveryBlocked;
+            if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
+            if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
+                return YapDeliveryBlocked;
+            if (!caret.length || pass) break;
+            if (!YapSelectionSample(client, caret, current) ||
+                memcmp(anchor, current, MIN(8, caret.length) * sizeof(unichar))) return YapDeliveryBlocked;
+        }
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
         // Any editor can silently reject or clip input. Keep the transcript

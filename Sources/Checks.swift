@@ -817,7 +817,7 @@ extension App {
     safari.carets = [empty, empty, expected]
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
     safari.selectedPrefix = "xy"
-    safari.carets = [some, some, expected]
+    safari.carets = [some, some, some, expected]
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
     safari.carets = [empty, empty, expected]
     safari.selectedPrefix = nil

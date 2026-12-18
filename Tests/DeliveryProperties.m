@@ -5,17 +5,27 @@
 @interface MovingEditor : NSObject
 @property NSUInteger probes, commits, switchAt, end;
 @property(copy) NSString *echo, *initial, *replacement;
-@property BOOL reject, redirected;
+@property BOOL reject, redirected, compared;
+@property NSUInteger lateChange, observedUnits;
 @property NSUInteger selectionLength;
 @end
 @implementation MovingEditor
-- (NSString *)bundleIdentifier { return self.probes >= self.switchAt ? @"other" : @"editor"; }
+- (NSString *)bundleIdentifier {
+    return self.probes >= self.switchAt || (self.compared && self.lateChange == 3) ? @"other" : @"editor";
+}
 - (NSRange)selectedRange {
     self.probes++;
+    if (!self.commits && self.compared && self.lateChange == 1) return NSMakeRange(1, 0);
     return NSMakeRange(self.commits ? self.end : 0, self.commits ? 0 : self.selectionLength);
 }
-- (NSRange)markedRange { return NSMakeRange(NSNotFound, 0); }
+- (NSRange)markedRange {
+    return self.compared && self.lateChange == 2 ? NSMakeRange(0, 1) : NSMakeRange(NSNotFound, 0);
+}
 - (NSAttributedString *)attributedSubstringFromRange:(NSRange)range {
+    if (!self.commits) {
+        self.observedUnits += range.length;
+        self.compared = self.probes >= 2;
+    }
     NSString *unit = self.redirected && self.probes >= 2 ? @"B" : @"A";
     NSString *selection = self.probes >= 2 ? self.replacement : self.initial;
     NSString *value = self.echo ?: selection ?: [@"" stringByPaddingToLength:self.selectionLength
@@ -96,6 +106,45 @@ static int checkBoundaries(void) {
     return reads >= prior;
 }
 
+// Selection probes may service callbacks. Same-length replacements can
+// share a prefix, or the editor can move after its last text reply.
+static int checkSelectionChanges(void) {
+    NSUInteger cases = 0, failed = 0, moved = 0;
+    for (int submit = 0; submit <= 1; submit++) {
+        for (NSUInteger n = 1; n <= 64; n++) @autoreleasepool {
+            NSString *original = [@"" stringByPaddingToLength:n withString:@"q" startingAtIndex:0];
+            for (NSUInteger i = 0; i <= n; i++) {
+                if (i >= 4 && i + 4 < n) continue; // unsampled middle of a long selection
+                MovingEditor *editor = [MovingEditor new];
+                editor.switchAt = NSUIntegerMax;
+                editor.selectionLength = n;
+                editor.initial = original;
+                editor.replacement = i == n ? original :
+                    [original stringByReplacingCharactersInRange:NSMakeRange(i, 1) withString:@"x"];
+                editor.end = 4;
+                YapDelivery result = (submit ? YapInsertForReturn : YapInsert)(
+                    editor, @"editor", @"word", ^BOOL { return YES; });
+                if (editor.commits != (i == n) || editor.observedUnits > 16 ||
+                    result != (i == n ? YapDeliverySent : YapDeliveryBlocked)) failed++;
+                cases++;
+            }
+        }
+        for (NSUInteger kind = 1; kind <= 3; kind++) {
+            MovingEditor *editor = [MovingEditor new];
+            editor.switchAt = NSUIntegerMax;
+            editor.selectionLength = editor.end = 4;
+            editor.lateChange = kind;
+            YapDelivery result = (submit ? YapInsertForReturn : YapInsert)(
+                editor, @"editor", @"word", ^BOOL { return YES; });
+            if (!editor.compared || editor.commits ||
+                result != (kind == 2 ? YapDeliveryComposing : YapDeliveryBlocked)) moved++;
+        }
+    }
+    printf("%lu violations across %lu bounded selection checks, %lu across 6 late moves\n",
+           (unsigned long)failed, (unsigned long)cases, (unsigned long)moved);
+    return failed + moved;
+}
+
 static int compare(const void *a, const void *b) {
     uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
     return (x > y) - (x < y);
@@ -132,7 +181,7 @@ int main(void) {
         printf("%d native proxy replacements, median %.1f µs p95 %.1f µs\n",
                i, times[i / 2 - 1] / 1000., times[i * 95 / 100 - 1] / 1000.);
         if (clipboard != NSPasteboard.generalPasteboard.changeCount) return 2;
-        int failures = checkBoundaries();
+        int failures = checkBoundaries() + checkSelectionChanges();
         for (NSString *part in parts) {
             NSString *text = [part stringByAppendingString:@"!"];
             for (int submit = 0; submit <= 1; submit++) {
@@ -149,15 +198,16 @@ int main(void) {
                     if (outcome != expected || editor.commits != !editor.redirected) failures++;
                 }
             }
-            for (NSUInteger step = 0; step <= 4; step++) {
+            for (NSUInteger step = 0; step <= 5; step++) {
                 for (NSUInteger end = 0; end <= text.length + 1; end++) {
                     MovingEditor *editor = [MovingEditor new];
                     editor.selectionLength = 1;
                     editor.switchAt = step;
                     editor.end = end;
                     YapDelivery outcome = YapInsert(editor, @"editor", text, ^BOOL { return YES; });
-                    BOOL shouldSend = step > 2;
-                    BOOL confirmed = step > 3 && end == text.length;
+                    // Three selection observations precede a replacement, one follows it.
+                    BOOL shouldSend = step > 3;
+                    BOOL confirmed = step > 4 && end == text.length;
                     if (editor.commits != shouldSend || (outcome == YapDeliverySent) != confirmed ||
                         (outcome == YapDeliveryUncertain) != (shouldSend && !confirmed))
                         failures++;
