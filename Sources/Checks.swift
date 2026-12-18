@@ -795,6 +795,7 @@ extension App {
   // Inject time and an in-process IMK client into the production polling loop.
   // No input source selection, UI activation, real sleep or keyboard events.
   func testDeliveryPolling() async throws {
+    try await testDeliveryTiming()
     typealias Step = Insertion.ConnectionStep
     let plans = Step.plan(for: "test.editor") + Step.plan(for: "com.apple.Safari")
       + Step.plan(for: "com.apple.Safari", manualRetry: true)

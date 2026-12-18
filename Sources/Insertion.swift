@@ -260,10 +260,29 @@ struct SourceRegistration {
     guard TISSelectInputSource(source) == noErr else { return }
     previous = original
     preparation = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(250))
-      guard !Task.isCancelled, let self, token == self.ticket else { return }
-      self.endPreparation()
+      await Self.awaitPreparation(token: token, current: { self?.ticket }) {
+        self?.endPreparation()
+      }
     }
+  }
+
+  static func awaitPreparation(
+    token: Int, current: () -> Int?,
+    pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    expire: () -> Void
+  ) async {
+    try? await pause(.milliseconds(250))
+    guard !Task.isCancelled, current() == token else { return }
+    expire()
+  }
+
+  // An expired preparation must not lend a cold controller to a new selection.
+  static func claimSelection(
+    warm: Bool, selected: Bool, prepared: Bool, discard: () -> Void
+  ) -> Bool {
+    if prepared && !selected { return false }
+    if !warm && !selected { discard() }
+    return true
   }
 
   private func endPreparation() {
@@ -338,16 +357,41 @@ struct SourceRegistration {
     now: () -> ContinuousClock.Instant = { .now },
     pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
     publication: () -> YapController.Publication? = { nil },
+    waitingForPanel: () -> Bool = { false },
     probe: (YapController.Publication?) -> Outcome?
   ) async throws -> Outcome? {
     var probeTime = now()
     let limit = probeTime + .milliseconds(waitMS)
     let interval = Duration.milliseconds(6)
+    var split = false
     while true {
       try Task.checkCancellation()
-      let observed = publication()
+      var observed = publication()
       if let outcome = probe(observed) { return outcome }
-      try await pause(interval)
+      var delay = interval
+      if !split && waitingForPanel() {
+        let start = now()
+        let remaining = start.duration(to: limit)
+        if remaining <= interval && remaining > .milliseconds(1) {
+          // Split only the last sleep. A controller hidden behind our own
+          // panel can get one in-budget opportunity after focus returns.
+          split = true
+          try await pause(remaining - .milliseconds(1))
+          try Task.checkCancellation()
+          let check = now()
+          if check < limit, let early = publication() {
+            if let outcome = probe(early) { return outcome }
+            // If focus still hasn't returned, preserve the original fresh
+            // activation window. Never probe a queried marker twice here.
+            if !waitingForPanel() {
+              observed = early
+              probeTime = check
+            }
+          }
+          delay = check < limit ? now().duration(to: start + interval) : .zero
+        }
+      }
+      if delay > .zero { try await pause(delay) }
       let wake = now()
       if wake < limit {
         probeTime = wake
@@ -359,6 +403,33 @@ struct SourceRegistration {
         fresh.time >= probeTime, fresh.time < limit else { return nil }
       try Task.checkCancellation()
       return probe(fresh)
+    }
+  }
+
+  static func pollStep(
+    _ attempt: (step: ConnectionStep, waitMS: Int), warm: Bool,
+    now: () -> ContinuousClock.Instant = { .now },
+    pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    publication: () -> YapController.Publication?, current: () -> Bool, panelActive: () -> Bool,
+    probe: (YapController.Publication?) -> Outcome?
+  ) async throws -> Outcome? {
+    // Give activation and deactivation callbacks a turn before the first probe.
+    try await pause(.milliseconds(warm && attempt.step == .direct ? 4 : 8))
+    var lastProbe: YapController.Publication?
+    var waiting = false
+    return try await pollDelivery(
+      waitMS: attempt.waitMS, now: now, pause: pause, publication: publication,
+      waitingForPanel: { waiting }
+    ) { marker in
+      guard current() else { return .focusChanged }
+      if attempt.step != .direct && panelActive() {
+        waiting = (attempt.step == .handoff || attempt.step == .cycleInPanel)
+          && marker != nil && marker !== lastProbe
+        return nil
+      }
+      waiting = false
+      if let marker { lastProbe = marker }
+      return probe(marker)
     }
   }
 
@@ -389,8 +460,8 @@ struct SourceRegistration {
     // reuse a previously successful controller for the same uninterrupted app.
     let warm = canReuse(target)
     let alreadySelected = Self.selected
-    if previous != nil && !alreadySelected { return .unavailable }
-    if !warm && !alreadySelected { YapController.active = nil }
+    guard Self.claimSelection(warm: warm, selected: alreadySelected, prepared: previous != nil,
+                              discard: { YapController.active = nil }) else { return .unavailable }
     invalidateConnection()
     if !alreadySelected {
       guard let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
@@ -431,14 +502,10 @@ struct SourceRegistration {
           refreshed, previousSource: previous, app: target, token: token,
           refresh: attempt.step == .cycleInPanel)
       }
-      // Give the client's activation/deactivation messages a turn on the
-      // main run loop before inspecting a possibly retained connection.
-      try await Task.sleep(for: .milliseconds(warm && attempt.step == .direct ? 4 : 8))
-      let outcome = try await Self.pollDelivery(
-        waitMS: attempt.waitMS, publication: { YapController.active?.publication }
+      let outcome = try await Self.pollStep(
+        attempt, warm: warm, publication: { YapController.active?.publication },
+        current: { token == ticket && !interrupted }, panelActive: { NSApp.isActive }
       ) { observed in
-        guard token == ticket, !interrupted else { return .focusChanged }
-        if attempt.step != .direct && NSApp.isActive { return nil }
         guard valid(target) else { return blocked(target) }
         guard let observed, let controller = YapController.active,
           controller.publication === observed else { return nil }
