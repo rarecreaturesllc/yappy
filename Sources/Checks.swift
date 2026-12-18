@@ -13,10 +13,10 @@ private final class ChangingClient: NSObject {
   var commits = 0
   var target = "test.editor"
   var echo: String?
-  var firstSelectedUnit: String?
+  var selectedPrefix: String?
   @objc func attributedSubstringFromRange(_ range: NSRange) -> NSAttributedString? {
-    if let firstSelectedUnit, range == NSRange(location: 0, length: 1) {
-      return NSAttributedString(string: firstSelectedUnit)
+    if let selectedPrefix, range == NSRange(location: 0, length: selectedPrefix.utf16.count) {
+      return NSAttributedString(string: selectedPrefix)
     }
     guard let echo, range.location == 0, range.length == echo.utf16.count else { return nil }
     return NSAttributedString(string: echo)
@@ -594,11 +594,11 @@ extension App {
     }
     safari.carets = [empty, empty, expected]
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
-    safari.firstSelectedUnit = "x"
+    safari.selectedPrefix = "xy"
     safari.carets = [some, some, expected]
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
     safari.carets = [empty, empty, expected]
-    safari.firstSelectedUnit = nil
+    safari.selectedPrefix = nil
     var stillFocused = true
     let outcome = YapInsert(safari, safari.target, word) {
       defer { stillFocused = false }

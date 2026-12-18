@@ -4,7 +4,7 @@
 
 @interface MovingEditor : NSObject
 @property NSUInteger probes, commits, switchAt, end;
-@property(copy) NSString *echo;
+@property(copy) NSString *echo, *initial, *replacement;
 @property BOOL reject, redirected;
 @property NSUInteger selectionLength;
 @end
@@ -17,7 +17,8 @@
 - (NSRange)markedRange { return NSMakeRange(NSNotFound, 0); }
 - (NSAttributedString *)attributedSubstringFromRange:(NSRange)range {
     NSString *unit = self.redirected && self.probes >= 2 ? @"B" : @"A";
-    NSString *value = self.echo ?: [@"" stringByPaddingToLength:self.selectionLength
+    NSString *selection = self.probes >= 2 ? self.replacement : self.initial;
+    NSString *value = self.echo ?: selection ?: [@"" stringByPaddingToLength:self.selectionLength
                                                    withString:unit startingAtIndex:0];
     if (NSMaxRange(range) > value.length) return nil;
     return [[NSAttributedString alloc] initWithString:[value substringWithRange:range]];
@@ -93,6 +94,26 @@ int main(void) {
                 }
             }
         }
+        int changed = 0;
+        for (NSArray *pair in @[@[@"😀", @"😁"], @[@"ab", @"ac"], @[@"e\u0301", @"e\u0300"],
+                               @[@"🇩🇪", @"🇫🇷"], @[@"🧑🏽", @"👩🏽"]]) {
+            for (int submit = 0; submit <= 1; submit++) {
+                for (int redirect = 0; redirect <= 1; redirect++) {
+                    MovingEditor *editor = [MovingEditor new];
+                    editor.switchAt = NSUIntegerMax;
+                    editor.initial = pair[0];
+                    editor.replacement = pair[redirect];
+                    editor.selectionLength = editor.initial.length;
+                    editor.end = 4;
+                    YapDelivery outcome = (submit ? YapInsertForReturn : YapInsert)(
+                        editor, @"editor", @"word", ^BOOL { return YES; });
+                    if (editor.commits != !redirect ||
+                        outcome != (redirect ? YapDeliveryBlocked : YapDeliverySent)) changed++;
+                }
+            }
+        }
+        printf("%d violations across 20 shared-prefix selection checks\n", changed);
+        failures += changed;
         printf("%d violations across identity changes and clipped edits\n", failures);
         return failures != 0;
     }

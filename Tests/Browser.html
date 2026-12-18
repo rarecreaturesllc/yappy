@@ -45,6 +45,12 @@
       reject:true, jump:true, want:"A longer sentence that stays unchanged.", uncertain:true},
     {name:"Recovery in a fresh field", tag:"textarea"}
   ];
+  for (const tag of ["input", "textarea", "div"]) {
+    for (const selected of ["a", "😀", "a😀", "🇩🇪", "e\u0301"]) {
+      cases.push({name:tag+" selection "+selected, tag, seed:"Keep "+selected+" here",
+        start:5, end:5+selected.length, want:"Keep "+sample+" here"});
+    }
+  }
   const $ = id => document.getElementById(id);
   let index, field, value, counts;
   function show(i) {

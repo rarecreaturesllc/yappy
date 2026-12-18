@@ -89,6 +89,16 @@ BOOL YapCanReceiveReturn(id obj, NSString *target) {
     } @catch (NSException *exception) { return NO; }
 }
 
+// Compare at most two UTF-16 units inside the selection. A single high
+// surrogate cannot distinguish many different emoji. Clients can return
+// a longer grapheme than requested, so only keep the requested prefix.
+static uint32_t YapSelectionPrefix(id<IMKTextInput> client, NSRange selection) {
+    NSUInteger n = MIN(selection.length, 2);
+    NSString *value = [client attributedSubstringFromRange:NSMakeRange(selection.location, n)].string;
+    if (value.length < n) return 0;
+    return ((uint32_t)[value characterAtIndex:0] << 16) | (n == 2 ? [value characterAtIndex:1] : 0);
+}
+
 static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forReturn,
                              BOOL (NS_NOESCAPE ^mayCommit)(void)) {
     id<IMKTextInput> client = obj;
@@ -101,9 +111,7 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
         NSRange caret = [client selectedRange];
         if (caret.location >= NSNotFound || caret.length >= NSNotFound) return YapDeliveryNoCaret;
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
-        // A single proxy can serve multiple fields in one app. Check one
-        // selected unit for changes during preflight without copying a draft.
-        unichar anchor = caret.length ? YapNeighbor(client, caret.location, NO) : 0;
+        uint32_t anchor = caret.length ? YapSelectionPrefix(client, caret) : 0;
         if (caret.length && !anchor) return YapDeliveryBlocked;
         text = YapSpacedText(client, text, caret);
         // Calls to the remote text client can pump the run loop. Revalidate
@@ -112,7 +120,7 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
         if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
             return YapDeliveryBlocked;
-        if (caret.length && (YapNeighbor(client, caret.location, NO) != anchor || !mayCommit()))
+        if (caret.length && (YapSelectionPrefix(client, caret) != anchor || !mayCommit()))
             return YapDeliveryBlocked;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
