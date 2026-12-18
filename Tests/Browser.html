@@ -60,7 +60,7 @@
     field=document.createElement(c.tag??"input");
     field.setAttribute("aria-label",c.name);
     field.spellcheck=false;
-    if (rich) { field.contentEditable="true"; field.textContent=seed; }
+    if (rich) { field.contentEditable="true"; field.append(document.createTextNode(seed)); }
     else { if (c.type) field.type=c.type; field.value=seed; }
     if (c.limit) field.maxLength=c.limit;
     const current=field;
@@ -90,12 +90,12 @@
     const start=c.start??seed.length, end=c.end??start;
     if (rich) window.getSelection().setBaseAndExtent(field.firstChild,start,field.firstChild,end);
     else field.setSelectionRange(start,end);
-    return {name:c.name, repeat:c.repeat??1, uncertain:!!c.uncertain, sample};
+    return {name:c.name, repeat:c.repeat??1, uncertain:!!c.uncertain, sample:c.sample??sample};
   }
   function readResult(){
     const c=cases[index];
     const ok=value()===(c.want??"Ready. "+sample) && counts.attempts===(c.repeat??1) &&
-      (c.uncertain || counts.inputs===(c.repeat??1)) && !counts.pastes && !counts.submits;
+      (c.uncertain || counts.inputs===(c.inputs??c.repeat??1)) && !counts.pastes && !counts.submits;
     return {ok,...counts};
   }
   function readCaret(){
