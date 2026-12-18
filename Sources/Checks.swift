@@ -465,8 +465,9 @@ extension App {
       + Step.plan(for: "com.apple.Safari", manualRetry: true)
     var checked = 0
     for budget in Set(plans.map { $0.waitMS }).sorted() {
-      // Polling starts immediately and stops strictly before the deadline.
+      // Ordinary polls start immediately and stop before the deadline.
       let slots = (budget + 5) / 6
+      try await testLastActivation(budget: budget, slots: slots)
       for delay in 0...slots {
         for expected in [Insertion.Outcome.inserted, .uncertain, .focusChanged, .noCaret, .composing] {
           let client = ChangingClient()
@@ -480,7 +481,7 @@ extension App {
           var probes = 0
           let result = try await Insertion.pollDelivery(
             waitMS: budget, now: { clock }, pause: { clock = clock.advanced(by: $0) }
-          ) {
+          ) { _ in
             precondition(probes < slots && client.commits == 0)
             if probes == delay { client.target = "test.editor" }
             probes += 1
@@ -496,7 +497,7 @@ extension App {
       }
       var probes = 0
       do {
-        _ = try await Insertion.pollDelivery(waitMS: budget, pause: { _ in throw CancellationError() }) {
+        _ = try await Insertion.pollDelivery(waitMS: budget, pause: { _ in throw CancellationError() }) { _ in
           probes += 1
           return nil
         }
@@ -504,6 +505,88 @@ extension App {
       } catch is CancellationError { precondition(probes == 1) }
     }
     print("\(checked) delayed identity and delivery cases passed, including timeout boundaries")
+  }
+
+  // Drive the final polling interval separately from ordinary identity
+  // delays. Only a newly published client inside the budget can qualify.
+  private func testLastActivation(budget: Int, slots: Int) async throws {
+    typealias Marker = YapController.Publication
+    enum Arrival: CaseIterable {
+      case fromNil, fresh, deadline, late, stale, earlierSlot, unchanged, deactivated
+    }
+    let start = ContinuousClock.now
+    let limit = start + .milliseconds(budget)
+    let outcomes: [Insertion.Outcome?] = [
+      .inserted, .uncertain, .secure, .focusChanged, .noCaret, .composing, .unavailable, nil,
+    ]
+    for arrival in Arrival.allCases {
+      for grace in [0, 6, 7] {
+        for terminal in outcomes {
+          var clock = start
+          var marker: Marker? = arrival == .fromNil ? nil : Marker(at: start)
+          let client = ChangingClient()
+          let caret = NSRange(location: 0, length: 0)
+          client.carets = [caret, caret, NSRange(location: 4, length: 0)]
+          client.echo = terminal == .uncertain ? "oops" : "text"
+          var sleeps = 0
+          var probes = 0
+          let result = try await Insertion.pollDelivery(
+            waitMS: budget, now: { clock },
+            pause: { duration in
+              sleeps += 1
+              precondition(sleeps <= slots)
+              clock = clock.advanced(by: duration)
+              if sleeps == slots {
+                clock = limit + .milliseconds(grace)
+                switch arrival {
+                case .fromNil, .fresh: marker = Marker(at: limit.advanced(by: .nanoseconds(-1)))
+                case .deadline: marker = Marker(at: limit)
+                case .late: marker = Marker(at: limit + .nanoseconds(1))
+                case .stale: marker = Marker(at: start.advanced(by: .nanoseconds(-1)))
+                case .earlierSlot: marker = Marker(at: start)
+                case .unchanged: break
+                case .deactivated: marker = nil
+                }
+              }
+            }, publication: { marker }
+          ) { observed in
+            probes += 1
+            precondition(observed === marker && client.commits == 0)
+            guard probes > slots else { return nil }
+            guard terminal == .inserted || terminal == .uncertain else { return terminal }
+            let delivery = YapInsert(client, "test.editor", "text") { true }
+            return Insertion.deliveryOutcome(delivery, blocked: .focusChanged)
+          }
+          let eligible = (arrival == .fresh || arrival == .fromNil) && grace <= 6
+          let wrote = eligible && (terminal == .inserted || terminal == .uncertain)
+          precondition(client.commits == (wrote ? 1 : 0))
+          precondition(probes == slots + (eligible ? 1 : 0) && sleeps == slots)
+          precondition(result == (eligible ? terminal : nil))
+        }
+      }
+    }
+    // Cancel in the last sleep even when a fresh callback arrives and the
+    // injected sleep returns normally. Do not cancel the parent test task.
+    let cancelled = Task { @MainActor in
+      var clock = start
+      var marker: Marker?
+      var probes = 0
+      do {
+        _ = try await Insertion.pollDelivery(
+          waitMS: budget, now: { clock }, pause: { _ in
+            clock = limit
+            marker = Marker(at: limit.advanced(by: .nanoseconds(-1)))
+            withUnsafeCurrentTask { $0?.cancel() }
+          }, publication: { marker }
+        ) { _ in
+          probes += 1
+          return nil
+        }
+        preconditionFailure("Cancelled final probe ran")
+      } catch is CancellationError { precondition(probes == 1) }
+    }
+    try await cancelled.value
+    print("Final activation checks passed at \(budget) ms, including cancellation")
   }
 
   func testInput() {

@@ -41,6 +41,13 @@ struct SourceRegistration {
   }
   private var recipient: Any?
   private(set) var activation = 0
+  // Identity distinguishes activations even at identical clock resolution.
+  // Holding this marker never keeps a controller or remote editor alive.
+  final class Publication {
+    let time: ContinuousClock.Instant
+    init(at time: ContinuousClock.Instant = .now) { self.time = time }
+  }
+  private(set) var publication: Publication?
   func acceptsReturn(in identifier: String) -> Bool {
     Self.active === self && YapCanReceiveReturn(client() ?? recipient, identifier)
   }
@@ -67,18 +74,26 @@ struct SourceRegistration {
 
   override func activateServer(_ sender: Any!) {
     activation &+= 1
+    let generation = activation
+    publication = nil
     super.activateServer(sender)
+    guard generation == activation else { return }
     recipient = sender
     // Don't call back across the process boundary during activation. Some
     // clients are waiting for this very callback before accepting requests.
+    publication = Publication()
     Self.active = self
   }
   override func deactivateServer(_ sender: Any!) {
+    activation &+= 1
+    publication = nil
     recipient = nil
     if Self.active === self { Self.active = nil }
     super.deactivateServer(sender)
   }
   override func inputControllerWillClose() {
+    activation &+= 1
+    publication = nil
     recipient = nil
     if Self.active === self { Self.active = nil }
     super.inputControllerWillClose()
@@ -315,15 +330,29 @@ struct SourceRegistration {
     waitMS: Int,
     now: () -> ContinuousClock.Instant = { .now },
     pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-    probe: () -> Outcome?
+    publication: () -> YapController.Publication? = { nil },
+    probe: (YapController.Publication?) -> Outcome?
   ) async throws -> Outcome? {
-    let limit = now() + .milliseconds(waitMS)
-    repeat {
+    var probeTime = now()
+    let limit = probeTime + .milliseconds(waitMS)
+    let interval = Duration.milliseconds(6)
+    while true {
       try Task.checkCancellation()
-      if let outcome = probe() { return outcome }
-      try await pause(.milliseconds(6))
-    } while now() < limit
-    return nil
+      let observed = publication()
+      if let outcome = probe(observed) { return outcome }
+      try await pause(interval)
+      let wake = now()
+      if wake < limit {
+        probeTime = wake
+        continue
+      }
+      // A callback can arrive inside the budget while the last sleep
+      // crosses the deadline. Probe only that new activation, once.
+      guard wake <= limit + interval, let fresh = publication(), fresh !== observed,
+        fresh.time >= probeTime, fresh.time < limit else { return nil }
+      try Task.checkCancellation()
+      return probe(fresh)
+    }
   }
 
   static func deliveryOutcome(_ result: YapDelivery, blocked: @autoclosure () -> Outcome) -> Outcome? {
@@ -398,11 +427,14 @@ struct SourceRegistration {
       // Give the client's activation/deactivation messages a turn on the
       // main run loop before inspecting a possibly retained connection.
       try await Task.sleep(for: .milliseconds(warm && attempt.step == .direct ? 4 : 8))
-      let outcome = try await Self.pollDelivery(waitMS: attempt.waitMS) {
+      let outcome = try await Self.pollDelivery(
+        waitMS: attempt.waitMS, publication: { YapController.active?.publication }
+      ) { observed in
         guard token == ticket, !interrupted else { return .focusChanged }
         if attempt.step != .direct && NSApp.isActive { return nil }
         guard valid(target) else { return blocked(target) }
-        guard let controller = YapController.active else { return nil }
+        guard let observed, let controller = YapController.active,
+          controller.publication === observed else { return nil }
         let generation = controller.activation
         guard Self.selected else { return .unavailable }
         guard YapController.active === controller, controller.activation == generation else { return nil }
