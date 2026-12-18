@@ -90,6 +90,32 @@ struct DictationDraft {
     action?()
   }
   private var stagedEntry: UUID?
+  private var permit: UUID?
+  private var finalized: String?
+
+  func beginHistory() {
+    permit = history?.recordingPermit
+  }
+
+  func stageFinal(_ text: String) {
+    if let permit, permit == history?.recordingPermit { finalized = text }
+  }
+
+  func saveFinal() {
+    let text = finalized
+    let key = permit
+    finalized = nil
+    permit = nil
+    guard let text, let key, key == history?.recordingPermit else { return }
+    stagedEntry = history?.add(text)
+  }
+
+  func terminate() {
+    saveFinal()
+    cancel()
+    history?.flush()
+  }
+
   func stageSample() {
     guard inputReady, !busy, phase != .retry else { return }
     stageForInsertion("Hello from yappy.")
@@ -230,6 +256,8 @@ struct DictationDraft {
     recoveryAction = nil
     recover = nil
     retryTitle = "Retry"
+    finalized = nil
+    permit = nil
     stagedEntry = nil
     draft = DictationDraft()
     preview = ""
@@ -276,6 +304,7 @@ struct DictationDraft {
     idle?.cancel()
     let token = generation
     meter.reset()
+    beginHistory()
     phase = .preparing
     operation = Task {
       do {
@@ -430,12 +459,13 @@ struct DictationDraft {
         resumeOrDismiss()
         return false
       }
+      stageFinal(text)
       let outcome = submit(text)
       guard token == generation, phase == .finishing else { return false }
       deadline?.cancel()
       current = nil
       self.reader = nil
-      stagedEntry = history?.add(text)
+      saveFinal()
       completeInsertion(outcome, text: text)
       return outcome == .inserted
     }
@@ -479,8 +509,9 @@ struct DictationDraft {
         deadline?.cancel()
         current = nil
         self.reader = nil
+        stageFinal(text)
         if !UserDefaults.standard.bool(forKey: "compact") { preview = text }
-        try await insert(text, token: token, saveToHistory: true)
+        try await insert(text, token: token)
       } catch { if token == generation { fail(error) } }
     }
     return false
@@ -517,11 +548,11 @@ struct DictationDraft {
   }
 
   private func insert(
-    _ text: String, token: Int, saveToHistory: Bool = false, manualRetry: Bool = false
+    _ text: String, token: Int, manualRetry: Bool = false
   ) async throws {
     let outcome = try await Insertion.shared.deliver(text, manualRetry: manualRetry)
     guard token == generation else { return }
-    if saveToHistory { stagedEntry = history?.add(text) }
+    saveFinal()
     completeInsertion(outcome, text: text)
   }
 

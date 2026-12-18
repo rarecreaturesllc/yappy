@@ -232,7 +232,6 @@ extension App {
   }
 
   func testAudio() async throws {
-    try testHistory()
     testMenu()
     testGestures()
     testInsertionFeedback()
@@ -320,6 +319,21 @@ extension App {
       store.expire(end)
       precondition(store.entries.isEmpty)
     }
+    // Exercise a wall clock that moves backwards. Expiry must follow
+    // the oldest timestamp, even if it is in the middle of the array.
+    for option in [Retention.day, .two, .week] {
+      store.set(option)
+      for offset in [45, 0, 20, 3, 60] {
+        store.add("entry", at: now.addingTimeInterval(Double(offset)))
+      }
+      let snapshot = store.entries
+      let interval = Double(option.rawValue) * 86400
+      for offset in [-1, 0, 2, 3, 20, 40, 45, 59, 60] {
+        let time = now.addingTimeInterval(interval + Double(offset))
+        store.expire(time)
+        precondition(store.entries == snapshot.filter { $0.date.addingTimeInterval(interval) > time })
+      }
+    }
     store.set(.forever)
     store.add("before", at: now.addingTimeInterval(-9 * 86400))
     store.add("after")
@@ -342,6 +356,38 @@ extension App {
     reloaded.flush()
     let pendingSession = Session()
     pendingSession.history = reloaded
+    pendingSession.prepared = false
+    // Termination between final recognition and the IMK response preserves
+    // one permitted result. An explicit discard or a privacy barrier wins.
+    for start in Retention.allCases {
+      for barrier in ["none", "clear", "off", "offOn", "discard", "alreadySaved", "preview"] {
+        reloaded.clear()
+        reloaded.set(start)
+        pendingSession.beginHistory()
+        pendingSession.phase = .finishing
+        pendingSession.preview = "partial"
+        if start == .off { reloaded.set(.day) }
+        if barrier != "preview" { pendingSession.stageFinal("final 🌱") }
+        switch barrier {
+        case "clear": reloaded.clear()
+        case "off": reloaded.set(.off)
+        case "offOn":
+          reloaded.set(.off)
+          reloaded.set(.day)
+        case "discard": pendingSession.cancel()
+        case "alreadySaved": pendingSession.saveFinal()
+        default: break
+        }
+        pendingSession.terminate()
+        let expected = start != .off && ["none", "alreadySaved"].contains(barrier) ? ["final 🌱"] : []
+        precondition(reloaded.entries.map(\.text) == expected)
+        let restarted = History(directory: dir, defaults: defaults)
+        precondition(restarted.entries.map(\.text) == expected && restarted.problem == nil)
+      }
+    }
+    print("35 synthetic termination, discard, retry and history privacy checks passed")
+    reloaded.clear()
+    reloaded.set(.forever)
     pendingSession.stageSample()
     precondition(pendingSession.phase == .ready)
     pendingSession.inputReady = true
@@ -363,6 +409,19 @@ extension App {
     let afterOff = try FileManager.default.contentsOfDirectory(atPath: dir.path)
     precondition(afterOff.isEmpty)
     let file = dir.appending(path: "transcripts.json")
+    // Model a failed Off cleanup, then retry a stale row deletion once
+    // the path is writable again. No remaining transcript may be rewritten.
+    reloaded.set(.forever)
+    let staleID = reloaded.add("stale")!
+    reloaded.add("other")
+    reloaded.flush()
+    try FileManager.default.removeItem(at: file)
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+    reloaded.set(.off)
+    precondition(reloaded.problem != nil)
+    try FileManager.default.removeItem(at: file)
+    reloaded.remove(staleID)
+    precondition(reloaded.entries.isEmpty && !FileManager.default.fileExists(atPath: file.path))
     let damaged = Data("{Bad JSON}".utf8)
     defaults.set(0, forKey: "retention")
     try damaged.write(to: file)
@@ -392,6 +451,10 @@ extension App {
 
 extension App {
   func testInput() {
+    do { try testHistory() } catch {
+      print("History fixture failed:", error)
+      exit(1)
+    }
     func verify(_ ok: Bool, line: Int = #line) {
       guard ok else {
         print("Input validation failed at line", line)

@@ -322,8 +322,7 @@ final class App: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
-    session.cancel()
-    history.flush()
+    session.terminate()
     if let hotkey { UnregisterEventHotKey(hotkey) }
     for key in temporary.values { UnregisterEventHotKey(key) }
   }

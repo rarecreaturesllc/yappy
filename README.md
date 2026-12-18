@@ -68,7 +68,7 @@ At an empty selection, yappy asks the editor for the adjacent character to decid
 
 <p align="center"><img src="docs/history.png" width="48%" alt="History retention and Delete All"> <img src="docs/settings.png" width="48%" alt="Appearance, shortcut modes, overlay and app settings"></p>
 
-History stores text locally in yappy’s sandbox. Choose **Off**, **1 day** (default), **2 days**, **7 days**, or **Forever**. A day is 24 hours. Expiration runs while yappy is open, on wake and at the next launch. Shortening retention immediately removes older transcripts. **Delete All** removes the history file without a confirmation dialog, including results hidden by search. Turning History off also clears it. This cannot remove earlier backups or copies saved elsewhere.
+History stores text locally in yappy’s sandbox. Choose **Off**, **1 day** (default), **2 days**, **7 days**, or **Forever**. A day is 24 hours. Expiration runs while yappy is open, on wake and at the next launch. Shortening retention immediately removes older transcripts. **Delete All** removes the history file without a confirmation dialog, including results hidden by search. Turning History off also clears it. Delete All and Off prevent an in-progress recording from being saved, even if you turn History back on. If you quit while a finished transcript is waiting for its editor, yappy saves the final text when History allows it. Discarding before delivery finishes skips that save. This cannot remove earlier backups or copies saved elsewhere.
 
 Press **⌘ F** in History to search. Choose **Insert**, click a text field and use the floating Insert button. In History, only the explicit **Copy** button writes to your clipboard. Clipboard managers may retain copied text.
 

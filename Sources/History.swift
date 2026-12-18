@@ -34,6 +34,10 @@ enum Retention: Int, CaseIterable {
   private let file: URL
   private let defaults: UserDefaults
   private var timer: Timer?
+  private var oldest: Date?
+  private var epoch = UUID()
+  // Off and Delete All revoke outstanding dictations, even after re-enabling.
+  var recordingPermit: UUID? { retention != .off && readable ? epoch : nil }
   private var readable = true
   // Serialize writes. A late autosave must never recreate a deleted history.
   private let writer = DispatchQueue(label: "yappy.history", qos: .utility)
@@ -55,13 +59,15 @@ enum Retention: Int, CaseIterable {
         problem = "History couldn’t be read. Delete All to reset it."
       }
     }
+    oldest = entries.lazy.map(\.date).min()
     expire()
   }
 
   func set(_ value: Retention) {
-    expire()
+    if value != .off { expire() }
     retention = value
     defaults.set(value.rawValue, forKey: "retention")
+    if value == .off { epoch = UUID() }
     expire()
   }
 
@@ -70,6 +76,7 @@ enum Retention: Int, CaseIterable {
     expire(now)
     let id = UUID()
     entries.insert(Entry(id: id, date: now, text: text), at: 0)
+    oldest = min(oldest ?? now, now)
     schedule()
     let snapshot = entries
     revision += 1
@@ -90,15 +97,22 @@ enum Retention: Int, CaseIterable {
   }
 
   func flush() { writer.sync {} }
-  func remove(_ id: UUID) { save(entries.filter { $0.id != id }) }
-  func clear() { save([]) }
+  func remove(_ id: UUID) {
+    // If Off failed to unlink the old file, never rewrite its remaining rows.
+    if retention == .off { clear() }
+    else { save(entries.filter { $0.id != id }) }
+  }
+  func clear() {
+    epoch = UUID()
+    save([])
+  }
 
   func expire(_ now: Date = Date()) {
     if retention == .off {
       if onDisk || !entries.isEmpty { clear() }
       return
     }
-    if retention.rawValue > 0 {
+    if let due, due <= now {
       let kept = entries.filter {
         $0.date.addingTimeInterval(Double(retention.rawValue) * 86400) > now
       }
@@ -110,10 +124,15 @@ enum Retention: Int, CaseIterable {
     schedule()
   }
 
+  private var due: Date? {
+    retention.rawValue > 0 ? oldest?.addingTimeInterval(Double(retention.rawValue) * 86400) : nil
+  }
+
   private func schedule() {
+    if timer?.isValid == true, timer?.fireDate == due { return }
     timer?.invalidate()
-    guard retention.rawValue > 0, let oldest = entries.lazy.map(\.date).min() else { return }
-    let due = oldest.addingTimeInterval(Double(retention.rawValue) * 86400)
+    timer = nil
+    guard let due else { return }
     let timer = Timer(fire: due, interval: 0, repeats: false) { [weak self] _ in
       Task { @MainActor in self?.expire() }
     }
@@ -134,6 +153,7 @@ enum Retention: Int, CaseIterable {
     onDisk = !updated.isEmpty
     problem = nil
     readable = true
+    oldest = updated.lazy.map(\.date).min()
     entries = updated
     didPrune?(updated)
     schedule()
