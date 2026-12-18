@@ -40,7 +40,7 @@ struct SourceRegistration {
     }
   }
   private var recipient: Any?
-  private(set) var activation = 0
+  private static weak var activating: YapController?
   // Identity distinguishes activations even at identical clock resolution.
   // Holding this marker never keeps a controller or remote editor alive.
   final class Publication {
@@ -48,54 +48,61 @@ struct SourceRegistration {
     init(at time: ContinuousClock.Instant = .now) { self.time = time }
   }
   private(set) var publication: Publication?
+  func owns(_ observed: Publication) -> Bool {
+    Self.active === self && publication === observed
+  }
   func acceptsReturn(in identifier: String) -> Bool {
-    Self.active === self && YapCanReceiveReturn(client() ?? recipient, identifier)
+    guard let observed = publication, owns(observed) else { return false }
+    return YapCanReceiveReturn(client() ?? recipient, identifier) && owns(observed)
   }
   func insert(_ text: String, into identifier: String, whileCurrent: () -> Bool = { true })
     -> YapDelivery
   {
-    guard Self.active === self else { return .unavailable }
-    let generation = activation
+    guard let observed = publication, owns(observed) else { return .unavailable }
     return YapInsert(client() ?? recipient, identifier, text) {
       // Foreground/source checks can themselves pump a reactivation.
-      whileCurrent() && Self.active === self && self.activation == generation
+      whileCurrent() && self.owns(observed)
     }
   }
 
   // A failed proxy query can return after the same object acquired a new
   // client. Only the original ticket and activation own the cache mutation.
   func finishProbe(
-    _ result: YapDelivery, generation: Int, current: () -> Bool, remember: () -> Void
+    _ result: YapDelivery, observed: Publication, current: () -> Bool, remember: () -> Void
   ) {
-    guard result == .sent || result == .unavailable, current(),
-      Self.active === self, activation == generation else { return }
+    guard result == .sent || result == .unavailable, current(), owns(observed) else { return }
     if result == .sent { remember() } else { Self.active = nil }
   }
 
   override func activateServer(_ sender: Any!) {
-    activation &+= 1
-    let generation = activation
+    receiveActivation(sender) { super.activateServer(sender) }
+  }
+  func receiveActivation(_ sender: Any?, activate: () -> Void) {
+    // Even the same controller can now represent a different editor. Retire
+    // its Return authorization before any callback can observe the new one.
+    Self.activating = self
     publication = nil
-    super.activateServer(sender)
-    guard generation == activation else { return }
+    Self.active = nil
+    activate()
+    // A nested activation of any controller owns the newer connection.
+    guard Self.activating === self else { return }
+    Self.activating = nil
     recipient = sender
-    // Don't call back across the process boundary during activation. Some
-    // clients are waiting for this very callback before accepting requests.
     publication = Publication()
     Self.active = self
   }
-  override func deactivateServer(_ sender: Any!) {
-    activation &+= 1
+  private func disconnect() {
+    if Self.activating === self { Self.activating = nil }
     publication = nil
     recipient = nil
     if Self.active === self { Self.active = nil }
+  }
+  override func deactivateServer(_ sender: Any!) {
+    disconnect()
     super.deactivateServer(sender)
   }
   override func inputControllerWillClose() {
-    activation &+= 1
-    publication = nil
-    recipient = nil
-    if Self.active === self { Self.active = nil }
+    disconnect()
     super.inputControllerWillClose()
   }
   override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
@@ -125,7 +132,7 @@ struct SourceRegistration {
   private var ticket = 0
   private var activationObserver: NSObjectProtocol?
   private var lastRecipient: NSRunningApplication?
-  private weak var lastController: YapController?
+  private weak var lastPublication: YapController.Publication?
   private var reconnecting = false
   private var interrupted = false
   private var lastRepair: ContinuousClock.Instant?
@@ -163,7 +170,7 @@ struct SourceRegistration {
 
   func invalidateConnection() {
     lastRecipient = nil
-    lastController = nil
+    lastPublication = nil
   }
 
   static func source(all: Bool = false) -> TISInputSource? {
@@ -236,7 +243,7 @@ struct SourceRegistration {
   }
 
   private func canReuse(_ app: NSRunningApplication) -> Bool {
-    lastRecipient == app && lastController != nil && lastController === YapController.active
+    lastRecipient == app && lastPublication != nil && lastPublication === YapController.active?.publication
   }
 
   // An editor can establish its text session while the user releases the
@@ -435,16 +442,15 @@ struct SourceRegistration {
         guard valid(target) else { return blocked(target) }
         guard let observed, let controller = YapController.active,
           controller.publication === observed else { return nil }
-        let generation = controller.activation
         guard Self.selected else { return .unavailable }
-        guard YapController.active === controller, controller.activation == generation else { return nil }
+        guard controller.owns(observed) else { return nil }
         let result = controller.insert(text, into: id) {
           self.valid(target) && Self.selected && token == self.ticket && !Task.isCancelled
         }
-        controller.finishProbe(result, generation: generation, current: {
+        controller.finishProbe(result, observed: observed, current: {
           (result != .sent || valid(target)) && token == ticket && !Task.isCancelled
         }) {
-          lastController = controller
+          lastPublication = observed
           lastRecipient = target
         }
         return Self.deliveryOutcome(result, blocked: blocked(target))
@@ -480,7 +486,7 @@ struct SourceRegistration {
     configuration.addsToRecentItems = false
     reconnecting = true
     defer {
-      if NSApp.isActive && !app.isTerminated && !interrupted {
+      if token == ticket && NSApp.isActive && !app.isTerminated && !interrupted {
         NSApp.yieldActivation(to: app)
         app.activate(options: [])
       }

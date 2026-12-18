@@ -779,9 +779,9 @@ extension App {
       for currentTicket in [false, true] {
         for change in 0..<3 {
           YapController.active = controller
-          let generation = controller.activation
+          let observed = controller.publication!
           var remembered = false
-          controller.finishProbe(result, generation: generation, current: {
+          controller.finishProbe(result, observed: observed, current: {
             if change == 1 { controller.activateServer(proxy) }
             if change == 2 { YapController.active = nil }
             return currentTicket
@@ -805,6 +805,24 @@ extension App {
     verify(editor.string.isEmpty && YapController.active === controller)
     verify(controller.insert("fresh", into: "test.editor") == .sent && editor.string == "fresh")
     print("24 cache ownership cases and reentrant same-controller recovery passed")
+    let otherEditor = NSTextView(frame: editor.frame)
+    let otherProxy = YapTestClient(otherEditor)
+    guard let other = YapController(server: server, delegate: nil, client: otherProxy) else { exit(2) }
+    for nested in [controller, other] {
+      let old = controller.publication!
+      verify(controller.owns(old))
+      controller.receiveActivation(proxy) {
+        verify(!controller.owns(old) && YapController.active == nil)
+        nested.activateServer(nested === controller ? proxy : otherProxy)
+      }
+      verify(YapController.active === nested && !controller.owns(old))
+      let active = nested.publication!
+      verify(nested.owns(active) && !controller.owns(old))
+      controller.activateServer(proxy)
+      verify(!nested.owns(active) && controller.owns(controller.publication!))
+    }
+    verify(otherEditor.string.isEmpty && editor.string == "fresh")
+    print("Nested activations revoke prior Return and warm-cache identity")
     let before = NSPasteboard.general.changeCount
     editor.string = "Hello"
     editor.setSelectedRange(NSRange(location: 5, length: 0))

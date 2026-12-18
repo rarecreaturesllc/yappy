@@ -14,7 +14,7 @@ import InputBridge
   private var previous: TISInputSource?
   private var connection: Task<Void, Never>?
   private var handling = false
-  private var armed = false
+  private var authorization: YapController.Publication?
   var changed: () -> Void = {}
 
   // WebKit can dispatch a DOM Enter with keyCode 229 even when IMK consumes
@@ -73,11 +73,11 @@ import InputBridge
           self.stop()
           return
         }
-        if let candidate = YapController.active, candidate.acceptsReturn(in: id),
-          !Task.isCancelled, candidate === YapController.active, self.valid(app)
+        if let candidate = YapController.active, let observed = candidate.publication,
+          candidate.acceptsReturn(in: id), self.valid(app), !Task.isCancelled, candidate.owns(observed)
         {
           self.controller = candidate
-          self.armed = true
+          self.authorization = observed
           session.returnPending = false
           session.returnArmed = true
           self.changed()
@@ -92,8 +92,8 @@ import InputBridge
     guard session != nil, !handling else { return }
     connection?.cancel()
     connection = nil
-    let wasArmed = armed
-    armed = false
+    let wasArmed = authorization != nil
+    authorization = nil
     controller = nil
     session?.returnPending = false
     session?.returnArmed = false
@@ -114,16 +114,17 @@ import InputBridge
     guard controller === old else { return }
     // Reclaim the shortcut synchronously. Restore the keyboard only after
     // Text Input Services has finished deactivating the connection.
-    armed = false
+    authorization = nil
     session?.returnArmed = false
     changed()
     DispatchQueue.main.async { [weak self, old] in
-      if self?.controller === old { self?.stop() }
+      if self?.controller === old, self?.authorization == nil { self?.stop() }
     }
   }
 
   func accepts(_ candidate: YapController) -> Bool {
-    armed && controller === candidate
+    guard let authorization else { return false }
+    return controller === candidate && candidate.owns(authorization)
   }
 
   private func valid(_ app: NSRunningApplication) -> Bool {
@@ -143,12 +144,10 @@ import InputBridge
       handling = false
       DispatchQueue.main.async { self.stop() }
     }
-    let generation = candidate.activation
     let maySubmit = session.finishWithReturn { text in
       guard self.valid(app), self.accepts(candidate) else { return .focusChanged }
       let result = YapInsertForReturn(sender, id, text) {
-        self.valid(app) && self.accepts(candidate) && candidate === YapController.active
-          && generation == candidate.activation && session.phase == .finishing
+        self.valid(app) && self.accepts(candidate) && session.phase == .finishing
       }
       switch result {
       case .sent: return .inserted
