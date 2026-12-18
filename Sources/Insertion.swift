@@ -298,6 +298,8 @@ struct SourceRegistration {
     guard allowed(), !Task.isCancelled, let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
       token == ticket, previous == nil else { return false }
     guard CFEqual(current, original), !CFEqual(current, source) else { interrupted = true; return false }
+    // The keyboard query may have changed the target without resetting the ticket.
+    guard allowed(), !Task.isCancelled, token == ticket, previous == nil else { return false }
     previous = original
     let status = TISSelectInputSource(source)
     guard token == ticket, previous != nil else { return false }
