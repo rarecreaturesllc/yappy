@@ -690,6 +690,38 @@ extension App {
     verify(controller.recognizedEvents(proxy) == 0)
     verify(controller.acceptsReturn(in: "test.editor"))
     verify(!controller.acceptsReturn(in: "wrong.app"))
+    // Force stale callbacks during the ownership check itself, including
+    // reactivation of the same object. No system input source is selected.
+    for result in [YapDelivery.sent, .unavailable, .connecting, .uncertain] {
+      for currentTicket in [false, true] {
+        for change in 0..<3 {
+          YapController.active = controller
+          let generation = controller.activation
+          var remembered = false
+          controller.finishProbe(result, generation: generation, current: {
+            if change == 1 { controller.activateServer(proxy) }
+            if change == 2 { YapController.active = nil }
+            return currentTicket
+          }) { remembered = true }
+          let owner = currentTicket && change == 0
+          verify(remembered == (owner && result == .sent))
+          if result == .sent || result == .unavailable {
+            verify((YapController.active === controller) == (change != 2 && !(owner && result == .unavailable)))
+          } else {
+            verify(YapController.active === controller)
+          }
+        }
+      }
+    }
+    YapController.active = controller
+    editor.string = ""
+    verify(controller.insert("stale", into: "test.editor") {
+      controller.activateServer(proxy)
+      return true
+    } == .blocked)
+    verify(editor.string.isEmpty && YapController.active === controller)
+    verify(controller.insert("fresh", into: "test.editor") == .sent && editor.string == "fresh")
+    print("24 cache ownership cases and reentrant same-controller recovery passed")
     let before = NSPasteboard.general.changeCount
     editor.string = "Hello"
     editor.setSelectedRange(NSRange(location: 5, length: 0))

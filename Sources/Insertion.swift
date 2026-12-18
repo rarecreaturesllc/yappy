@@ -33,9 +33,10 @@ struct SourceRegistration {
 
 @objc(YapController) final class YapController: IMKInputController {
   static weak var active: YapController? {
-    willSet {
-      guard let active, active !== newValue, Thread.isMainThread else { return }
-      MainActor.assumeIsolated { ReturnKey.shared.disconnected(active) }
+    didSet {
+      // Publish first so a reentrant activation during disconnect wins.
+      guard let oldValue, oldValue !== active, Thread.isMainThread else { return }
+      MainActor.assumeIsolated { ReturnKey.shared.disconnected(oldValue) }
     }
   }
   private var recipient: Any?
@@ -49,9 +50,21 @@ struct SourceRegistration {
     guard Self.active === self else { return .unavailable }
     let generation = activation
     return YapInsert(client() ?? recipient, identifier, text) {
-      Self.active === self && self.activation == generation && whileCurrent()
+      // Foreground/source checks can themselves pump a reactivation.
+      whileCurrent() && Self.active === self && self.activation == generation
     }
   }
+
+  // A failed proxy query can return after the same object acquired a new
+  // client. Only the original ticket and activation own the cache mutation.
+  func finishProbe(
+    _ result: YapDelivery, generation: Int, current: () -> Bool, remember: () -> Void
+  ) {
+    guard result == .sent || result == .unavailable, current(),
+      Self.active === self, activation == generation else { return }
+    if result == .sent { remember() } else { Self.active = nil }
+  }
+
   override func activateServer(_ sender: Any!) {
     activation &+= 1
     super.activateServer(sender)
@@ -390,16 +403,17 @@ struct SourceRegistration {
         if attempt.step != .direct && NSApp.isActive { return nil }
         guard valid(target) else { return blocked(target) }
         guard let controller = YapController.active else { return nil }
+        let generation = controller.activation
         guard Self.selected else { return .unavailable }
+        guard YapController.active === controller, controller.activation == generation else { return nil }
         let result = controller.insert(text, into: id) {
-          token == self.ticket && self.valid(target) && Self.selected && !Task.isCancelled
+          self.valid(target) && Self.selected && token == self.ticket && !Task.isCancelled
         }
-        if result == .sent, valid(target), YapController.active === controller {
+        controller.finishProbe(result, generation: generation, current: {
+          (result != .sent || valid(target)) && token == ticket && !Task.isCancelled
+        }) {
           lastController = controller
           lastRecipient = target
-        } else if result == .unavailable, YapController.active === controller {
-          // Retain a connecting client, but wait for a fresh callback if it disconnected.
-          YapController.active = nil
         }
         return Self.deliveryOutcome(result, blocked: blocked(target))
       }
