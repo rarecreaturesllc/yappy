@@ -306,7 +306,86 @@ extension App {
     print("Immediate dismissal after insertion and visible recovery on failure passed")
   }
 
+  private func testInterruptedHistory() throws {
+    let id = UUID().uuidString
+    let dir = URL.temporaryDirectory.appending(path: id)
+    let defaults = UserDefaults(suiteName: id)!
+    let files = FileManager.default
+    try files.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer {
+      defaults.removePersistentDomain(forName: id)
+      try? files.removeItem(at: dir)
+    }
+    let store = History(directory: dir, defaults: defaults)
+    let file = dir.appending(path: "transcripts.json")
+    let sentinel = file.appending(path: "sentinel")
+    let app = App()
+    app.history = store
+    app.session.history = store
+    app.session.prepared = false
+    var failures = [String]()
+    for retention in Retention.allCases where retention != .off {
+      store.clear()
+      store.set(.forever)
+      let staged = store.add("revoked")!
+      app.session.stageForInsertion("revoked", entryID: staged)
+      store.add("also revoked")
+      store.flush()
+      try files.removeItem(at: file)
+      try files.createDirectory(at: file, withIntermediateDirectories: false)
+      try Data([1]).write(to: sentinel)
+      store.set(.off)
+      store.set(retention)
+      precondition(store.problem != nil && files.fileExists(atPath: sentinel.path))
+      try files.removeItem(at: file)
+      precondition(store.retention == .off && store.recordingPermit == nil)
+      precondition(defaults.integer(forKey: "retention") == Retention.off.rawValue)
+      precondition(store.entries.isEmpty && app.session.phase == .ready && app.session.preview.isEmpty)
+      store.set(retention)
+      store.add("fresh")
+      store.flush()
+      let restarted = History(directory: dir, defaults: defaults)
+      if restarted.entries.map(\.text) != ["fresh"] || restarted.retention != retention {
+        failures.append("failed Off cleanup followed by \(retention.label)")
+      }
+    }
+    // Invoke only the registered sleep handler on an unlaunched delegate.
+    for start in Retention.allCases {
+      for barrier in ["none", "clear", "offOn", "discard", "preview"] {
+        store.clear()
+        store.set(start)
+        app.session.beginHistory()
+        app.session.phase = .finishing
+        app.session.preview = "partial"
+        if barrier != "preview" { app.session.stageFinal("finished") }
+        switch barrier {
+        case "clear": store.clear()
+        case "offOn":
+          store.set(.off)
+          store.set(.day)
+        case "discard": app.session.cancel()
+        default: break
+        }
+        app.willSleep()
+        app.willSleep()
+        let restarted = History(directory: dir, defaults: defaults)
+        let expected = start != .off && barrier == "none" ? ["finished"] : []
+        if restarted.entries.map(\.text) != expected || app.session.phase != .ready
+          || !app.session.preview.isEmpty
+        {
+          failures.append("sleep during delivery \(start.label) \(barrier)")
+        }
+      }
+    }
+    if !failures.isEmpty {
+      print("History lifecycle failures", failures)
+      throw NSError(domain: "HistoryChecks", code: 1)
+    }
+    print("4 blocked cleanup and 25 synthetic sleep checks passed")
+  }
+
   func testHistory() throws {
+    try testInterruptedHistory()
     let id = UUID().uuidString
     let dir = URL.temporaryDirectory.appending(path: id)
     let defaults = UserDefaults(suiteName: id)!
@@ -385,7 +464,7 @@ extension App {
         case "alreadySaved": pendingSession.saveFinal()
         default: break
         }
-        pendingSession.terminate()
+        pendingSession.stopAndFlush()
         let expected = start != .off && ["none", "alreadySaved"].contains(barrier) ? ["final 🌱"] : []
         precondition(reloaded.entries.map(\.text) == expected)
         let restarted = History(directory: dir, defaults: defaults)

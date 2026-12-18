@@ -110,7 +110,8 @@ struct DictationDraft {
     stagedEntry = history?.add(text)
   }
 
-  func terminate() {
+  // Sleep and quit can interrupt delivery after recognition has finished.
+  func stopAndFlush() {
     saveFinal()
     cancel()
     history?.flush()

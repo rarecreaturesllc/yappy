@@ -64,7 +64,11 @@ enum Retention: Int, CaseIterable {
   }
 
   func set(_ value: Retention) {
-    if value != .off { expire() }
+    if value != .off {
+      expire()
+      // Keep Off across restarts until the old file has actually been removed.
+      guard retention != .off || !onDisk else { return }
+    }
     retention = value
     defaults.set(value.rawValue, forKey: "retention")
     if value == .off { epoch = UUID() }
@@ -146,13 +150,15 @@ enum Retention: Int, CaseIterable {
     revision += 1
     pending?.cancel()
     pending = nil
-    guard writer.sync(execute: { Self.persist(updated, to: file) }) else {
+    if writer.sync(execute: { Self.persist(updated, to: file) }) {
+      onDisk = !updated.isEmpty
+      problem = nil
+      readable = true
+    } else {
       problem = "Couldn’t update history on disk. Check available space and try again."
-      return
+      // Off still revokes in-memory rows and staged copies. Keep onDisk for retry.
+      guard retention == .off else { return }
     }
-    onDisk = !updated.isEmpty
-    problem = nil
-    readable = true
     oldest = updated.lazy.map(\.date).min()
     entries = updated
     didPrune?(updated)

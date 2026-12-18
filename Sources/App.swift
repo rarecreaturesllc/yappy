@@ -121,7 +121,7 @@ final class App: NSObject, NSApplicationDelegate {
       show()
     }
     NSWorkspace.shared.notificationCenter.addObserver(
-      self, selector: #selector(discard), name: NSWorkspace.willSleepNotification, object: nil)
+      self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
   }
 
   func register(_ requested: DictationShortcut? = nil) {
@@ -334,10 +334,12 @@ final class App: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
-    session.terminate()
+    session.stopAndFlush()
     if let hotkey { UnregisterEventHotKey(hotkey) }
     for key in temporary.values { UnregisterEventHotKey(key) }
   }
+
+  @objc func willSleep() { session.stopAndFlush() }
 
   @objc func wake() {
     Insertion.shared.invalidateConnection()
@@ -371,7 +373,6 @@ final class App: NSObject, NSApplicationDelegate {
     window.makeKeyAndOrderFront(nil)
 
   }
-  @objc func discard() { session.cancel() }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
     if session.phase != .finishing { show() }
