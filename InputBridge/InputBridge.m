@@ -16,23 +16,32 @@ BOOL YapHasComposition(NSRange marked) {
     return marked.location != NSNotFound && marked.length > 0;
 }
 
-// An editor can decline a range, including just past the end of its text.
-// Keep each lookup independent so the other edge can still be used safely.
-static unichar YapNeighbor(id<IMKTextInput> client, NSUInteger index, BOOL before) {
-    @try {
-        NSString *unit = [client attributedSubstringFromRange:NSMakeRange(index, 1)].string;
-        // Safari can expand a one-unit request to a whole grapheme (such as
-        // a flag). Inspect the edge nearest the caret, without splitting text.
-        if (!before && !unit.length) {
-            // A request ending halfway through a surrogate pair can be
-            // empty. Retry just that pair, never the surrounding sentence.
-            unit = [client attributedSubstringFromRange:NSMakeRange(index, 2)].string;
+// Only a genuinely empty right response permits a second, two-unit lookup.
+// A revoked gate or an ambiguous expansion must stop the entire operation.
+static BOOL YapNeighbor(id<IMKTextInput> client, NSUInteger index, BOOL before, unichar *value,
+                        BOOL (NS_NOESCAPE ^recheck)(void)) {
+    *value = 0;
+    for (NSUInteger width = 1; width <= 2; width++) {
+        if (width == 2 && (index >= NSNotFound - 2 || !recheck())) return NO;
+        NSString *unit;
+        @try {
+            unit = [client attributedSubstringFromRange:NSMakeRange(index, width)].string;
+        } @catch (NSException *exception) {
+            // Some clients throw at the end of a field. Never treat a revoked
+            // or disconnected client as an empty neighbor.
+            return [exception.name isEqualToString:NSRangeException] && recheck();
         }
-        if (!unit.length) return 0;
-        return [unit characterAtIndex:before ? unit.length - 1 : 0];
-    } @catch (NSException *exception) {
-        return 0;
+        if (!unit.length) {
+            if (before) return YES;
+            continue;
+        }
+        // Safari can expand a request to a single joined emoji of any length.
+        if (unit.length > 1 && [unit rangeOfComposedCharacterSequenceAtIndex:0].length != unit.length)
+            return NO;
+        *value = [unit characterAtIndex:before ? unit.length - 1 : 0];
+        break;
     }
+    return YES;
 }
 
 // Distinguish the character before a possible separator from the one after it.
@@ -47,16 +56,19 @@ static BOOL YapAllowsSpace(unichar c, BOOL before) {
     return ![(before ? open : close) characterIsMember:c];
 }
 
-static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text, NSUInteger index) {
+static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text, NSUInteger index,
+                               BOOL (NS_NOESCAPE ^recheck)(void)) {
     // Decide from the transcript first. Never ask the remote editor for
     // adjacent text when neither boundary can take a separator.
     BOOL prefix = index && YapAllowsSpace([text characterAtIndex:0], NO);
     BOOL suffix = YapAllowsSpace([text characterAtIndex:text.length - 1], YES);
     if (!prefix && !suffix) return text;
-    unichar left = index ? YapNeighbor(client, index - 1, YES) : 0;
+    unichar left = 0, right = 0;
+    if (index && !YapNeighbor(client, index - 1, YES, &left, recheck)) return nil;
     if (!index || [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:left]) {
-        return suffix && YapAllowsSpace(YapNeighbor(client, index, NO), NO)
-            ? [text stringByAppendingString:@" "] : text;
+        if (!suffix) return text;
+        if ((index && !recheck()) || !YapNeighbor(client, index, NO, &right, recheck)) return nil;
+        return YapAllowsSpace(right, NO) ? [text stringByAppendingString:@" "] : text;
     }
     if (!prefix || !YapAllowsSpace(left, YES)) return text;
     if (left == 0x2019 && text.length <= 2) {
@@ -88,16 +100,18 @@ BOOL YapCanReceiveReturn(id obj, NSString *target) {
 
 // Keep at most eight UTF-16 units on the stack. Never read outside the
 // selection. A long selection can still change in its unsampled middle.
-static BOOL YapSelectionSample(id<IMKTextInput> client, NSRange selection, unichar sample[8]) {
+static BOOL YapSelectionSample(id<IMKTextInput> client, NSRange selection, unichar sample[8],
+                               BOOL (NS_NOESCAPE ^recheck)(void)) {
     NSUInteger count = selection.length <= 8 ? selection.length : 4;
     NSString *first = [client attributedSubstringFromRange:NSMakeRange(selection.location, count)].string;
-    if (first.length < count) return NO;
+    if (first.length != count) return NO;
     [first getCharacters:sample range:NSMakeRange(0, count)];
     if (selection.length <= 8) return YES;
+    if (!recheck()) return NO;
     NSRange end = NSMakeRange(NSMaxRange(selection) - 4, 4);
     NSString *last = [client attributedSubstringFromRange:end].string;
-    if (last.length < 4) return NO;
-    [last getCharacters:sample + 4 range:NSMakeRange(last.length - 4, 4)];
+    if (last.length != 4) return NO;
+    [last getCharacters:sample + 4 range:NSMakeRange(0, 4)];
     return YES;
 }
 
@@ -113,23 +127,28 @@ YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAP
         if (caret.location >= NSNotFound || caret.length >= NSNotFound - caret.location)
             return YapDeliveryNoCaret;
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
-        unichar anchor[8], current[8];
+        if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit()) return YapDeliveryBlocked;
+        // Every remote substring reply can pump callbacks. Reuse the same gate
+        // before the next read and before the single irreversible write.
+        __block YapDelivery denied = YapDeliveryBlocked;
+        BOOL (^recheck)(void) = ^BOOL {
+            if (!NSEqualRanges(caret, [client selectedRange])) return NO;
+            if (YapHasComposition([client markedRange])) {
+                denied = YapDeliveryComposing;
+                return NO;
+            }
+            return [[client bundleIdentifier] isEqualToString:target] && mayCommit();
+        };
         if (caret.length) {
-            if (!mayCommit() || !YapSelectionSample(client, caret, anchor)) return YapDeliveryBlocked;
+            unichar anchor[8], current[8];
+            if (!YapSelectionSample(client, caret, anchor, recheck) || !recheck() ||
+                !YapSelectionSample(client, caret, current, recheck) ||
+                memcmp(anchor, current, MIN(8, caret.length) * sizeof(unichar))) return denied;
         } else {
-            text = YapSpacedText(client, text, caret.location);
+            text = YapSpacedText(client, text, caret.location, recheck);
+            if (!text) return denied;
         }
-        // A remote read can pump the run loop. Check again after comparing
-        // selections so moving the caret during the last reply cancels the edit.
-        for (int pass = 0; pass < 2; pass++) {
-            if (!NSEqualRanges(caret, [client selectedRange])) return YapDeliveryBlocked;
-            if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
-            if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
-                return YapDeliveryBlocked;
-            if (!caret.length || pass) break;
-            if (!YapSelectionSample(client, caret, current) ||
-                memcmp(anchor, current, MIN(8, caret.length) * sizeof(unichar))) return YapDeliveryBlocked;
-        }
+        if (!recheck()) return denied;
         if (text.length >= NSNotFound - caret.location) return YapDeliveryNoCaret;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];

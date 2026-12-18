@@ -5,8 +5,8 @@
 @interface MovingEditor : NSObject
 @property NSUInteger probes, commits, switchAt, end;
 @property(copy) NSString *echo, *initial, *replacement;
-@property BOOL reject, redirected, compared;
-@property NSUInteger lateChange, observedUnits;
+@property BOOL reject, redirected, compared, switchOnSecondRange;
+@property NSUInteger lateChange, observedUnits, expandAt;
 @property NSUInteger selectionLength;
 @end
 @implementation MovingEditor
@@ -27,11 +27,17 @@
         self.compared = self.probes >= 2;
     }
     NSString *unit = self.redirected && self.probes >= 2 ? @"B" : @"A";
-    NSString *selection = self.probes >= 2 ? self.replacement : self.initial;
+    // Trigger between two complete samples independently of metadata probes.
+    BOOL changed = self.switchOnSecondRange ? self.probes >= 2 :
+        !self.commits && self.observedUnits - range.length >= MIN(8, self.selectionLength);
+    NSString *selection = changed ? self.replacement : self.initial;
     NSString *value = self.echo ?: selection ?: [@"" stringByPaddingToLength:self.selectionLength
                                                    withString:unit startingAtIndex:0];
     if (NSMaxRange(range) > value.length) return nil;
-    return [[NSAttributedString alloc] initWithString:[value substringWithRange:range]];
+    NSString *reply = [value substringWithRange:range];
+    if (!self.commits && self.expandAt && self.observedUnits == self.expandAt)
+        reply = [@"p" stringByAppendingString:reply];
+    return [[NSAttributedString alloc] initWithString:reply];
 }
 - (void)insertText:(id)text replacementRange:(NSRange)range {
     self.commits++;
@@ -43,7 +49,8 @@
 // Count preflight reads separately from the mandatory acknowledgement.
 @interface BoundaryEditor : NSObject
 @property(copy) NSString *left, *right, *inserted;
-@property NSUInteger reads, commits, echoes;
+@property NSUInteger reads, commits, echoes, throwAt;
+@property BOOL pairOnly;
 @end
 
 @implementation BoundaryEditor
@@ -57,6 +64,8 @@
         return [[NSAttributedString alloc] initWithString:self.inserted];
     }
     self.reads++;
+    if (self.reads == self.throwAt) [NSException raise:NSRangeException format:@"past end"];
+    if (self.pairOnly && range.location == self.left.length && range.length == 1) return nil;
     NSString *value = range.location < self.left.length ? self.left : self.right;
     return [[NSAttributedString alloc] initWithString:value];
 }
@@ -109,7 +118,7 @@ static int checkBoundaries(void) {
 // Selection probes may service callbacks. Same-length replacements can
 // share a prefix, or the editor can move after its last text reply.
 static int checkSelectionChanges(void) {
-    NSUInteger cases = 0, failed = 0, moved = 0;
+    NSUInteger cases = 0, failed = 0, moved = 0, early = 0, missed = 0;
     for (int submit = 0; submit <= 1; submit++) {
         for (NSUInteger n = 1; n <= 64; n++) @autoreleasepool {
             NSString *original = [@"" stringByPaddingToLength:n withString:@"q" startingAtIndex:0];
@@ -127,6 +136,23 @@ static int checkSelectionChanges(void) {
                 if (editor.commits != (i == n) || editor.observedUnits > 16 ||
                     result != (i == n ? YapDeliverySent : YapDeliveryBlocked)) failed++;
                 cases++;
+                // Retain the earlier second-range schedule. A change before the
+                // first tail read is indistinguishable from an initially different tail.
+                if (n > 8 && i >= n - 4 && i < n) {
+                    MovingEditor *other = [MovingEditor new];
+                    other.switchAt = NSUIntegerMax;
+                    other.switchOnSecondRange = YES;
+                    other.selectionLength = n;
+                    other.initial = original;
+                    other.replacement = editor.replacement;
+                    other.end = 4;
+                    YapDelivery prior = (submit ? YapInsertForReturn : YapInsert)(
+                        other, @"editor", @"word", ^BOOL { return YES; });
+                    if (other.observedUnits > 16 || other.commits > 1 ||
+                        prior != (other.commits ? YapDeliverySent : YapDeliveryBlocked)) failed++;
+                    missed += other.commits;
+                    early++;
+                }
             }
         }
         for (NSUInteger kind = 1; kind <= 3; kind++) {
@@ -142,7 +168,75 @@ static int checkSelectionChanges(void) {
     }
     printf("%lu violations across %lu bounded selection checks, %lu across 6 late moves\n",
            (unsigned long)failed, (unsigned long)cases, (unsigned long)moved);
+    printf("%lu/%lu second-range tail changes indistinguishable before initial sample completed\n",
+           (unsigned long)missed, (unsigned long)early);
     return failed + moved;
+}
+
+// Revoke the ticket after every possible substring reply. Denial must
+// stop further reads, including the fallback for a split surrogate pair.
+static int checkReadOwnership(void) {
+    int failed = 0, cases = 0;
+    for (int submit = 0; submit <= 1; ++submit) {
+        __typeof__(&YapInsert) insert = submit ? YapInsertForReturn : YapInsert;
+        for (NSUInteger limit = 0; limit <= 16; limit += 4) {
+            for (int expand = 0; expand <= (limit != 0); ++expand) {
+                MovingEditor *editor = [MovingEditor new];
+                editor.selectionLength = 11;
+                editor.switchAt = NSUIntegerMax;
+                editor.expandAt = expand ? limit : 0;
+                YapDelivery result = insert(editor, @"editor", @"word", ^BOOL {
+                    return expand || editor.observedUnits < limit;
+                });
+                if (result != YapDeliveryBlocked || editor.observedUnits != limit || editor.commits) failed++;
+                cases++;
+            }
+        }
+        for (NSString *left in @[@"", @" "]) {
+            NSUInteger count = left.length + 2;
+            for (NSUInteger limit = 0; limit <= count + 1; ++limit) {
+                BoundaryEditor *editor = [BoundaryEditor new];
+                editor.left = left;
+                editor.right = @"🌱";
+                editor.pairOnly = YES;
+                YapDelivery result = insert(editor, @"editor", @"word", ^BOOL { return editor.reads < limit; });
+                BOOL accepts = limit > count;
+                if (editor.reads != MIN(count, limit) || editor.commits != accepts ||
+                    result != (accepts ? YapDeliverySent : YapDeliveryBlocked) ||
+                    (accepts && ![editor.inserted isEqualToString:@"word "])) failed++;
+                cases++;
+            }
+        }
+        for (NSString *neighbor in @[@"👨‍👩‍👧‍👦", @"👨🏽‍👩‍👧‍👦", @"👨🏾‍👩🏽‍👧‍👦", @"ab"]) {
+            for (int before = 0; before <= 1; before++) {
+                BoundaryEditor *editor = [BoundaryEditor new];
+                editor.left = before ? neighbor : @"";
+                editor.right = before ? @"" : neighbor;
+                YapDelivery result = insert(editor, @"editor", @"word", ^BOOL { return YES; });
+                BOOL valid = neighbor.length >= 11;
+                if (editor.reads != 1 || editor.commits != valid ||
+                    result != (valid ? YapDeliverySent : YapDeliveryBlocked) ||
+                    (valid && ![editor.inserted isEqualToString:before ? @" word" : @"word "])) failed++;
+                cases++;
+            }
+        }
+        for (NSUInteger width = 1; width <= 2; width++) {
+            for (int revoke = 0; revoke <= 1; revoke++) {
+                BoundaryEditor *editor = [BoundaryEditor new];
+                editor.left = editor.right = @"";
+                editor.throwAt = width;
+                YapDelivery result = insert(editor, @"editor", @"word", ^BOOL {
+                    return !revoke || editor.reads < width;
+                });
+                if (editor.reads != width || editor.commits != !revoke ||
+                    result != (revoke ? YapDeliveryBlocked : YapDeliverySent) ||
+                    (!revoke && ![editor.inserted isEqualToString:@"word"])) failed++;
+                cases++;
+            }
+        }
+    }
+    printf("%d violations across %d read revocations, expanded ranges and surrogate fallbacks\n", failed, cases);
+    return failed;
 }
 
 static int compare(const void *a, const void *b) {
@@ -181,7 +275,7 @@ int main(void) {
         printf("%d native proxy replacements, median %.1f µs p95 %.1f µs\n",
                i, times[i / 2 - 1] / 1000., times[i * 95 / 100 - 1] / 1000.);
         if (clipboard != NSPasteboard.generalPasteboard.changeCount) return 2;
-        int failures = checkBoundaries() + checkSelectionChanges();
+        int failures = checkBoundaries() + checkSelectionChanges() + checkReadOwnership();
         for (NSString *part in parts) {
             NSString *text = [part stringByAppendingString:@"!"];
             for (int submit = 0; submit <= 1; submit++) {

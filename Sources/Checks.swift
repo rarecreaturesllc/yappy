@@ -15,8 +15,16 @@ private final class ChangingClient: NSObject {
   var echo: String?
   var afterEcho: (() -> Void)?
   var selectedPrefix: String?
+  // Empty right-neighbor replies require another ownership check before
+  // the two-unit fallback. Keep the simulated edit after the last preflight.
+  private var beforeCommit: Int?
+  func emptyField(then after: NSRange) {
+    beforeCommit = commits
+    let empty = NSRange(location: 0, length: 0)
+    carets = [empty, empty, empty, after]
+  }
   @objc func attributedSubstringFromRange(_ range: NSRange) -> NSAttributedString? {
-    if afterEcho != nil && commits == 0 { return nil }
+    if commits == beforeCommit { return nil }
     if let selectedPrefix, range == NSRange(location: 0, length: selectedPrefix.utf16.count) {
       return NSAttributedString(string: selectedPrefix)
     }
@@ -808,8 +816,7 @@ extension App {
         for expected in [Insertion.Outcome.inserted, .uncertain, .focusChanged, .noCaret, .composing] {
           let client = ChangingClient()
           client.target = ""
-          let caret = NSRange(location: 0, length: 0)
-          client.carets = [caret, caret, NSRange(location: 4, length: 0)]
+          client.emptyField(then: NSRange(location: 4, length: 0))
           client.echo = expected == .uncertain ? "oops" : "text"
           if expected == .noCaret { client.carets = [NSRange(location: NSNotFound, length: 0)] }
           if expected == .composing { client.marks = [NSRange(location: 0, length: 1)] }
@@ -861,8 +868,7 @@ extension App {
           var clock = start
           var marker: Marker? = arrival == .fromNil ? nil : Marker(at: start)
           let client = ChangingClient()
-          let caret = NSRange(location: 0, length: 0)
-          client.carets = [caret, caret, NSRange(location: 4, length: 0)]
+          client.emptyField(then: NSRange(location: 4, length: 0))
           client.echo = terminal == .uncertain ? "oops" : "text"
           var sleeps = 0
           var probes = 0
@@ -1028,7 +1034,7 @@ extension App {
         for fault in 0...3 {
           let client = ChangingClient(), empty = NSRange(location: 0, length: 0)
           client.target = identifier
-          client.carets = [empty, empty, NSRange(location: phrase.utf16.count, length: 0)]
+          client.emptyField(then: NSRange(location: phrase.utf16.count, length: 0))
           client.echo = phrase
           client.afterEcho = { [unowned client] in
             switch fault {
@@ -1070,17 +1076,18 @@ extension App {
     verify(!YapCanReceiveReturn(unstable, "test.editor"))
     let accepted = NSRange(location: 4, length: 0)
     for echo: String? in [nil, "ot", "oops", "text"] {
-      unstable.carets = [empty, empty, accepted]
+      unstable.emptyField(then: accepted)
       unstable.echo = echo
       let before = unstable.commits
       let result = YapInsertForReturn(unstable, "test.editor", "text") { true }
       verify(result == (echo == "text" ? .sent : .uncertain))
       verify(unstable.commits == before + 1)
     }
-    unstable.carets = [empty, empty, accepted, empty]
+    unstable.emptyField(then: accepted)
+    unstable.carets.append(empty)
     verify(YapInsertForReturn(unstable, "test.editor", "text") { true } == .uncertain)
-    unstable.carets = [empty, empty, accepted]
-    unstable.marks = [missing, missing, some]
+    unstable.emptyField(then: accepted)
+    unstable.marks = [missing, missing, missing, some]
     verify(YapInsertForReturn(unstable, "test.editor", "text") { true } == .uncertain)
     print("Return rejected for missing, mismatched, clipped, moved and marked text")
     let safari = ChangingClient()
@@ -1090,24 +1097,21 @@ extension App {
     let expected = NSRange(location: word.utf16.count, length: 0)
     let jumped = NSRange(location: expected.location + 12, length: 0)
     for after in [empty, NSRange(location: 2, length: 0), jumped, missing, some] {
-      safari.carets = [empty, empty, after]
+      safari.emptyField(then: after)
       let calls = safari.commits
       verify(YapInsert(safari, safari.target, word) { true } == .uncertain)
       verify(safari.commits == calls + 1)
     }
-    safari.carets = [empty, empty, expected]
+    safari.emptyField(then: expected)
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
     safari.selectedPrefix = "xy"
     safari.carets = [some, some, some, expected]
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
-    safari.carets = [empty, empty, expected]
+    safari.emptyField(then: expected)
     safari.selectedPrefix = nil
-    var stillFocused = true
-    let outcome = YapInsert(safari, safari.target, word) {
-      defer { stillFocused = false }
-      return stillFocused
-    }
-    verify(outcome == .uncertain && safari.commits == 8)
+    let beforeWrite = safari.commits
+    let outcome = YapInsert(safari, safari.target, word) { safari.commits == beforeWrite }
+    verify(outcome == .uncertain && safari.commits == beforeWrite + 1 && safari.commits == 8)
     verify(YapIsSafari("com.apple.SafariTechnologyPreview"))
     verify(!YapIsSafari("com.apple.Safari.WebApp"))
     print("Safari accepted, clipped, rejected and unconfirmed edits sent at most once")
