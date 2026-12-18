@@ -113,6 +113,9 @@ int main(void) {
         for (NSString *left in parts)
             for (NSString *right in parts)
                 for (NSString *word in parts) @autoreleasepool {
+                    // Unlike a real editor this tight fixture otherwise never yields
+                    // to AppKit. Drain pending text events outside the timed edit.
+                    if (i && i % 10 == 0) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.001, false);
                     NSString *phrase = [word stringByAppendingFormat:@"-%d", i];
                     view.string = [NSString stringWithFormat:@"%@delete%@", left, right];
                     view.selectedRange = NSMakeRange(left.length, 6);
