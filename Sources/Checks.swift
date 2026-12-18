@@ -311,7 +311,8 @@ extension App {
     let now = Date()
     var failures = [String]()
     for action in ["clear", "remove", "expire", "off"] {
-      for route in ["retry", "restart", "stale"] {
+      let partial = action == "remove" || action == "expire"
+      for route in ["retry", "restart", "stale"] + (partial ? ["updated"] : []) {
         let id = UUID().uuidString
         let defaults = UserDefaults(suiteName: id)!
         let dir = URL.temporaryDirectory.appending(path: id)
@@ -331,7 +332,17 @@ extension App {
         session.prepared = false
         session.history = store
         session.stageForInsertion("revoked", entryID: revoked)
-        if route != "stale" {
+        func changeDisk() throws {
+          // A second writer added rows while our snapshot was stale. An
+          // expired row must not return when retention is then extended.
+          let current = Entry(id: UUID(), date: now, text: "other")
+          let expired = Entry(id: UUID(), date: now.addingTimeInterval(-172800), text: "expired")
+          let disk = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
+          try JSONEncoder().encode([current] + disk + [expired]).write(to: file, options: .atomic)
+        }
+        if route == "updated" {
+          try changeDisk()
+        } else if route != "stale" {
           // Simulate failed unlink and atomic replacement without changing permissions.
           try files.moveItem(at: file, to: backup)
           try files.createDirectory(at: file, withIntermediateDirectories: false)
@@ -343,21 +354,20 @@ extension App {
         case "expire": store.expire(now.addingTimeInterval(86400 - 60))
         default: store.set(.off)
         }
-        var expected = ["remove", "expire"].contains(action) ? ["keep"] : []
+        var expected = partial ? ["keep"] : []
+        if route == "updated" { expected.insert("other", at: 0) }
         let hidden = store.entries.map(\.text) == expected && session.preview.isEmpty
         if route == "stale" {
           // A second already-open store still has the old snapshot.
           stale.add("late")
           stale.flush()
-        } else {
+        } else if route != "updated" {
           precondition(store.problem != nil && files.fileExists(atPath: sentinel.path))
           try files.removeItem(at: file)
           try files.moveItem(at: backup, to: file)
           if action != "off" {
             // An unrelated row arrived while the original removal was blocked.
-            let other = Entry(id: UUID(), date: now, text: "other")
-            let disk = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
-            try JSONEncoder().encode([other] + disk).write(to: file, options: .atomic)
+            try changeDisk()
             expected.insert("other", at: 0)
           }
         }
@@ -378,7 +388,7 @@ extension App {
       print("History deletion failures", failures)
       throw NSError(domain: "HistoryDeletionChecks", code: 1)
     }
-    print("12 history deletion, retry, relaunch and stale-store checks passed")
+    print("14 history deletion, retry, relaunch and stale-store checks passed")
   }
 
   private func testInterruptedHistory() throws {
