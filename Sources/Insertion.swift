@@ -235,9 +235,12 @@ struct SourceRegistration {
 
   @discardableResult
   func captureTarget() -> NSRunningApplication? {
+    let token = ticket + 1
     reset()
+    let app = NSWorkspace.shared.frontmostApplication
+    guard token == ticket, previous == nil else { return nil }
     interrupted = false
-    target = NSWorkspace.shared.frontmostApplication
+    target = app
     if target != lastRecipient { invalidateConnection() }
     return target
   }
@@ -250,15 +253,14 @@ struct SourceRegistration {
   // finish shortcut. Give it that opportunity before a focus change. Never
   // leave the input source selected through a slow decode or a model load.
   func prepareForDelivery() {
+    let token = ticket
     guard let target, let id = target.bundleIdentifier, id != Self.identifier,
       valid(target), !canReuse(target), previous == nil, server != nil, !Self.selected,
       let source = Self.source(),
-      let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+      let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(), token == ticket
     else { return }
-    let token = ticket
     YapController.active = nil
-    guard TISSelectInputSource(source) == noErr else { return }
-    previous = original
+    guard select(source, replacing: original, token: token, allowed: { valid(target) }) else { return }
     preparation = Task { [weak self] in
       await Self.awaitPreparation(token: token, current: { self?.ticket }) {
         self?.endPreparation()
@@ -285,20 +287,58 @@ struct SourceRegistration {
     return true
   }
 
-  private func endPreparation() {
+  // TIS calls can synchronously change the source or start another request.
+  // Publish the layout before selection so even a reentrant reset can restore it.
+  private func select(
+    _ source: TISInputSource, replacing original: TISInputSource, token: Int, allowed: () -> Bool
+  ) -> Bool {
+    guard allowed(), !Task.isCancelled, let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+      token == ticket, previous == nil else { return false }
+    guard CFEqual(current, original), !CFEqual(current, source) else { interrupted = true; return false }
+    previous = original
+    let status = TISSelectInputSource(source)
+    let after = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+    guard token == ticket, previous != nil else { return false }
+    if let after, CFEqual(after, source) {
+      // A failed select can still have changed the keyboard.
+      if status != noErr { endPreparation(); return false }
+      return true
+    }
+    if let after, CFEqual(after, original), status == noErr { return true } // activation pending
+    previous = nil
+    if after.map({ !CFEqual($0, original) }) ?? true { interrupted = true }
+    return false
+  }
+
+  @discardableResult
+  private func endPreparation() -> Bool {
+    let token = ticket
     preparation?.cancel()
     preparation = nil
-    if let original = previous {
-      previous = nil
-      if Self.selected { TISSelectInputSource(original) } else { interrupted = true }
+    guard let original = previous else { return true }
+    previous = nil
+    // A callback during the bundle check can select a different layout.
+    let source = Self.selected ? Self.source() : nil
+    let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+    guard token == ticket, previous == nil else { return false }
+    guard let source, let current, CFEqual(current, source) else {
+      interrupted = true
+      return false
     }
+    let status = TISSelectInputSource(original)
+    let after = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+    guard token == ticket, previous == nil else { return false }
+    if status == noErr, let after, CFEqual(after, original) { return true }
+    interrupted = true
+    if Self.selected, token == ticket { previous = original }
+    return false
   }
 
   func reset() {
     ticket += 1
-    endPreparation()
     target = nil
     reconnecting = false
+    endPreparation()
   }
 
   enum Outcome: Equatable {
@@ -460,14 +500,14 @@ struct SourceRegistration {
     // reuse a previously successful controller for the same uninterrupted app.
     let warm = canReuse(target)
     let alreadySelected = Self.selected
-    guard Self.claimSelection(warm: warm, selected: alreadySelected, prepared: previous != nil,
-                              discard: { YapController.active = nil }) else { return .unavailable }
+    guard token == ticket, Self.claimSelection(warm: warm, selected: alreadySelected, prepared: previous != nil,
+                                             discard: { YapController.active = nil }) else { return .unavailable }
+    guard token == ticket else { return .focusChanged }
     invalidateConnection()
     if !alreadySelected {
       guard let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-        TISSelectInputSource(source) == noErr
+        select(source, replacing: original, token: token, allowed: { valid(target) })
       else { return .unavailable }
-      previous = original
     }
     let safari = YapIsSafari(id)
     attempts: for attempt in ConnectionStep.plan(for: id, manualRetry: manualRetry) {
@@ -479,22 +519,18 @@ struct SourceRegistration {
         // An app open during installation may never have seen this source.
         // Rebuild its registration with the user's keyboard restored, then
         // switch directly in the editor, not in our temporary focus panel.
-        guard let original = previous, Self.selected,
-          TISSelectInputSource(original) == noErr
-        else { break attempts }
-        previous = nil
+        guard let original = previous, endPreparation() else { break attempts }
         YapController.active = nil
+        guard token == ticket, !Task.isCancelled else { return .focusChanged }
         if lastRepair.map({ ContinuousClock.now - $0 >= .seconds(30) }) ?? true {
           lastRepair = .now
           refreshRegistration(force: true)
         }
         try await Task.sleep(for: .milliseconds(safari ? 90 : 40))
         guard token == ticket, valid(target) else { return blocked(target) }
-        guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-          CFEqual(current, original), let refreshed = Self.source(),
-          TISSelectInputSource(refreshed) == noErr
+        guard let refreshed = Self.source(),
+          select(refreshed, replacing: original, token: token, allowed: { valid(target) })
         else { return .unavailable }
-        previous = original
       case .handoff, .cycleInPanel:
         guard Self.selected, previous != nil || attempt.step == .handoff else { break attempts }
         guard let refreshed = Self.source() else { return .unavailable }
@@ -551,11 +587,19 @@ struct SourceRegistration {
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = true
     configuration.addsToRecentItems = false
+    func current() -> Bool {
+      !app.isTerminated && !IsSecureEventInputEnabled() && !interrupted
+        && !Task.isCancelled && token == ticket && target == app
+    }
+    func ownsPanel() -> Bool {
+      NSApp.isActive && panel.isKeyWindow && NSWorkspace.shared.frontmostApplication == .current && current()
+    }
+    guard valid(app), current() else { return }
     reconnecting = true
     defer {
-      if token == ticket && NSApp.isActive && !app.isTerminated && !interrupted {
+      if ownsPanel() {
         NSApp.yieldActivation(to: app)
-        app.activate(options: [])
+        if ownsPanel() { app.activate(options: []) }
       }
       panel.orderOut(nil)
       if token == ticket { reconnecting = false }
@@ -563,22 +607,14 @@ struct SourceRegistration {
     _ = try? await NSWorkspace.shared.openApplication(
       at: Bundle.main.bundleURL, configuration: configuration)
     try Task.checkCancellation()
-    guard token == ticket, !interrupted, !IsSecureEventInputEnabled(), Self.selected,
-      valid(app) || NSWorkspace.shared.frontmostApplication == NSRunningApplication.current
+    guard Self.selected, valid(app) || NSWorkspace.shared.frontmostApplication == .current, current()
     else { return }
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(field)
     try await Task.sleep(for: .milliseconds(refresh ? 24 : 9))
-    guard refresh, let previousSource, token == ticket, panel.isKeyWindow, !interrupted,
-      !IsSecureEventInputEnabled(),
-      Self.selected, TISSelectInputSource(previousSource) == noErr
-    else { return }
+    guard refresh, let previousSource, ownsPanel(), endPreparation() else { return }
     try await Task.sleep(for: .milliseconds(24))
-    guard token == ticket, panel.isKeyWindow, !interrupted, !IsSecureEventInputEnabled(),
-      let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-      CFEqual(current, previousSource)
-    else { return }
-    if TISSelectInputSource(source) == noErr { previous = previousSource }
+    guard select(source, replacing: previousSource, token: token, allowed: ownsPanel) else { return }
     try await Task.sleep(for: .milliseconds(30))
   }
 
