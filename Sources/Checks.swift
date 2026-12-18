@@ -306,6 +306,81 @@ extension App {
     print("Immediate dismissal after insertion and visible recovery on failure passed")
   }
 
+  private func testHistoryDeletion() throws {
+    let files = FileManager.default
+    let now = Date()
+    var failures = [String]()
+    for action in ["clear", "remove", "expire", "off"] {
+      for route in ["retry", "restart", "stale"] {
+        let id = UUID().uuidString
+        let defaults = UserDefaults(suiteName: id)!
+        let dir = URL.temporaryDirectory.appending(path: id)
+        let file = dir.appending(path: "transcripts.json")
+        let backup = dir.appending(path: "old")
+        let sentinel = file.appending(path: "sentinel")
+        defer {
+          defaults.removePersistentDomain(forName: id)
+          try? files.removeItem(at: dir)
+        }
+        let store = History(directory: dir, defaults: defaults)
+        let revoked = store.add("revoked", at: now.addingTimeInterval(-60))!
+        store.add("keep", at: now)
+        store.flush()
+        let stale = History(directory: dir, defaults: defaults)
+        let session = Session()
+        session.prepared = false
+        session.history = store
+        session.stageForInsertion("revoked", entryID: revoked)
+        if route != "stale" {
+          // Simulate failed unlink and atomic replacement without changing permissions.
+          try files.moveItem(at: file, to: backup)
+          try files.createDirectory(at: file, withIntermediateDirectories: false)
+          try Data([1]).write(to: sentinel)
+        }
+        switch action {
+        case "clear": store.clear()
+        case "remove": store.remove(revoked)
+        case "expire": store.expire(now.addingTimeInterval(86400 - 60))
+        default: store.set(.off)
+        }
+        var expected = ["remove", "expire"].contains(action) ? ["keep"] : []
+        let hidden = store.entries.map(\.text) == expected && session.preview.isEmpty
+        if route == "stale" {
+          // A second already-open store still has the old snapshot.
+          stale.add("late")
+          stale.flush()
+        } else {
+          precondition(store.problem != nil && files.fileExists(atPath: sentinel.path))
+          try files.removeItem(at: file)
+          try files.moveItem(at: backup, to: file)
+          if action != "off" {
+            // An unrelated row arrived while the original removal was blocked.
+            let other = Entry(id: UUID(), date: now, text: "other")
+            let disk = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
+            try JSONEncoder().encode([other] + disk).write(to: file, options: .atomic)
+            expected.insert("other", at: 0)
+          }
+        }
+        let next = route == "retry" ? store : History(directory: dir, defaults: defaults)
+        next.set(.forever)
+        next.add("fresh")
+        next.flush()
+        let result = History(directory: dir, defaults: defaults)
+        let rows = result.entries.map(\.text)
+        let safe = rows == ["fresh"] + expected
+          || (route == "stale" && action != "off" && rows == ["fresh", "late"] + expected)
+        if !hidden || !safe || result.problem != nil {
+          failures.append(action + " " + route)
+        }
+      }
+    }
+    if !failures.isEmpty {
+      print("History deletion failures", failures)
+      throw NSError(domain: "HistoryDeletionChecks", code: 1)
+    }
+    print("12 history deletion, retry, relaunch and stale-store checks passed")
+  }
+
   private func testInterruptedHistory() throws {
     let id = UUID().uuidString
     let dir = URL.temporaryDirectory.appending(path: id)
@@ -385,6 +460,7 @@ extension App {
   }
 
   func testHistory() throws {
+    try testHistoryDeletion()
     try testInterruptedHistory()
     let id = UUID().uuidString
     let dir = URL.temporaryDirectory.appending(path: id)

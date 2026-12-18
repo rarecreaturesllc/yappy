@@ -37,10 +37,15 @@ enum Retention: Int, CaseIterable {
   private var oldest: Date?
   private var epoch = UUID()
   // Off and Delete All revoke outstanding dictations, even after re-enabling.
-  var recordingPermit: UUID? { retention != .off && readable ? epoch : nil }
+  var recordingPermit: UUID? { retention != .off && readable && current ? epoch : nil }
+  // One generation followed by unresolved row IDs. Never store text in defaults.
+  nonisolated private static let deletionKey = "historyDeletion"
+  private var generation: String?
+  private var revoked = Set<UUID>()
+  private var current: Bool { defaults.stringArray(forKey: Self.deletionKey)?.first == generation }
   private var readable = true
   // Serialize writes. A late autosave must never recreate a deleted history.
-  private let writer = DispatchQueue(label: "yappy.history", qos: .utility)
+  private static let writer = DispatchQueue(label: "yappy.history", qos: .utility)
   private var revision: UInt64 = 0
   private var pending: DispatchWorkItem?
   private var onDisk = false
@@ -52,6 +57,10 @@ enum Retention: Int, CaseIterable {
     self.defaults = defaults
     file = directory.appending(path: "transcripts.json")
     retention = Retention(rawValue: defaults.object(forKey: "retention") as? Int ?? 1) ?? .day
+    if let state = defaults.stringArray(forKey: Self.deletionKey) {
+      generation = state.first
+      revoked = Set(state.dropFirst().compactMap(UUID.init(uuidString:)))
+    }
     if FileManager.default.fileExists(atPath: file.path) {
       onDisk = true
       do { entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file)) } catch {
@@ -59,11 +68,13 @@ enum Retention: Int, CaseIterable {
         problem = "History couldn’t be read. Delete All to reset it."
       }
     }
+    if !revoked.isEmpty { entries.removeAll { revoked.contains($0.id) } }
     oldest = entries.lazy.map(\.date).min()
     expire()
   }
 
   func set(_ value: Retention) {
+    guard current else { return }
     if value != .off {
       expire()
       // Keep Off across restarts until the old file has actually been removed.
@@ -71,24 +82,26 @@ enum Retention: Int, CaseIterable {
     }
     retention = value
     defaults.set(value.rawValue, forKey: "retention")
-    if value == .off { epoch = UUID() }
-    expire()
+    if value == .off { clear() } else { expire() }
   }
 
   @discardableResult func add(_ text: String, at now: Date = Date()) -> UUID? {
-    guard retention != .off, readable, !text.isEmpty else { return nil }
+    guard recordingPermit != nil, !text.isEmpty else { return nil }
     expire(now)
     let id = UUID()
     entries.insert(Entry(id: id, date: now, text: text), at: 0)
     oldest = min(oldest ?? now, now)
     schedule()
+    // Keep new text in memory until a blocked cleanup can merge the disk rows.
+    guard revoked.isEmpty else { return id }
     let snapshot = entries
     revision += 1
     let token = revision
     pending?.cancel()
     onDisk = true
-    let job = DispatchWorkItem { [weak self, file] in
-      let success = Self.persist(snapshot, to: file)
+    let job = DispatchWorkItem { [weak self, file, defaults, generation] in
+      let success = defaults.stringArray(forKey: Self.deletionKey)?.first == generation
+        && Self.persist(snapshot, to: file)
       DispatchQueue.main.async {
         guard let self, self.revision == token else { return }
         self.pending = nil
@@ -96,11 +109,11 @@ enum Retention: Int, CaseIterable {
       }
     }
     pending = job
-    writer.async(execute: job)
+    Self.writer.async(execute: job)
     return id
   }
 
-  func flush() { writer.sync {} }
+  func flush() { Self.writer.sync {} }
   func remove(_ id: UUID) {
     // If Off failed to unlink the old file, never rewrite its remaining rows.
     if retention == .off { clear() }
@@ -112,6 +125,7 @@ enum Retention: Int, CaseIterable {
   }
 
   func expire(_ now: Date = Date()) {
+    guard current else { return }
     if retention == .off {
       if onDisk || !entries.isEmpty { clear() }
       return
@@ -125,7 +139,8 @@ enum Retention: Int, CaseIterable {
         return
       }
     }
-    schedule()
+    if !revoked.isEmpty && readable { save(entries) }
+    else { schedule() }
   }
 
   private var due: Date? {
@@ -146,19 +161,35 @@ enum Retention: Int, CaseIterable {
 
   // Expiration, Off and Delete All are barriers. Once they return, no earlier
   // write can race them, and an error is immediately visible to the user.
-  private func save(_ updated: [Entry]) {
+  private func save(_ kept: [Entry]) {
+    guard current else { return }
     revision += 1
     pending?.cancel()
     pending = nil
-    if writer.sync(execute: { Self.persist(updated, to: file) }) {
+    var updated = kept
+    let success = Self.writer.sync {
+      // Retry against the recovered file. Keep rows that arrived independently.
+      if !revoked.isEmpty && retention != .off && FileManager.default.fileExists(atPath: file.path) {
+        do {
+          let disk = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
+          let known = Set(entries.map(\.id)).union(revoked)
+          updated = disk.filter { !known.contains($0.id) } + kept
+        } catch { return false }
+      }
+      return Self.persist(updated, to: file)
+    }
+    if success {
+      revoked.removeAll()
       onDisk = !updated.isEmpty
-      problem = nil
       readable = true
     } else {
-      problem = "Couldn’t update history on disk. Check available space and try again."
-      // Off still revokes in-memory rows and staged copies. Keep onDisk for retry.
-      guard retention == .off else { return }
+      let retained = Set(kept.map(\.id))
+      revoked.formUnion(entries.lazy.map(\.id).filter { !retained.contains($0) })
     }
+    let next = UUID().uuidString
+    generation = next
+    defaults.set([next] + revoked.map(\.uuidString), forKey: Self.deletionKey)
+    problem = success ? nil : "Couldn’t update history on disk. Check available space and try again."
     oldest = updated.lazy.map(\.date).min()
     entries = updated
     didPrune?(updated)
