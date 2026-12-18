@@ -149,14 +149,8 @@ import InputBridge
       let result = YapInsertForReturn(sender, id, text) {
         self.valid(app) && self.accepts(candidate) && session.phase == .finishing
       }
-      switch result {
-      case .sent: return .inserted
-      case .uncertain: return .uncertain
-      case .composing: return .composing
-      case .noCaret: return .noCaret
-      case .blocked: return .focusChanged
-      default: return .unavailable
-      }
+      // A physical Return cannot wait for another activation.
+      return Insertion.deliveryOutcome(result, blocked: .focusChanged, unknown: .unavailable) ?? .unavailable
     }
     return !maySubmit
   }

@@ -487,7 +487,8 @@ struct SourceRegistration {
     }
   }
 
-  static func deliveryOutcome(_ result: YapDelivery, blocked: @autoclosure () -> Outcome) -> Outcome? {
+  static func deliveryOutcome(_ result: YapDelivery, blocked: @autoclosure () -> Outcome,
+                              unknown: Outcome = .uncertain) -> Outcome? {
     switch result {
     case .sent: return .inserted
     case .uncertain: return .uncertain
@@ -495,7 +496,7 @@ struct SourceRegistration {
     case .noCaret: return .noCaret
     case .blocked: return blocked()
     case .connecting, .unavailable: return nil
-    @unknown default: return .uncertain
+    @unknown default: return unknown
     }
   }
 
