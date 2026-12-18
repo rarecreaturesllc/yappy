@@ -12,6 +12,7 @@ import InputBridge
   private weak var controller: YapController?
   private var target: NSRunningApplication?
   private var previous: TISInputSource?
+  private var revision = 0
   private var connection: Task<Void, Never>?
   private var handling = false
   private var authorization: YapController.Publication?
@@ -44,33 +45,47 @@ import InputBridge
   }
 
   func start(_ session: Session) {
+    let before = revision
     guard self.session == nil, UserDefaults.standard.bool(forKey: Self.setting),
       session.phase == .listening, Insertion.shared.ready,
       !IsSecureEventInputEnabled(), !NSApp.isActive,
       let app = NSWorkspace.shared.frontmostApplication,
-      let id = app.bundleIdentifier, Self.supports(id)
+      let id = app.bundleIdentifier, Self.supports(id), before == revision, session.phase == .listening
     else {
-      session.returnPending = false
+      if before == revision { session.returnPending = false }
       return
     }
+    revision &+= 1
+    let token = revision
     self.session = session
     target = app
-    if !Insertion.selected {
+    // Callbacks may stop and restart listening with the same Session and app.
+    func eligible() -> Bool {
+      !app.isTerminated && NSWorkspace.shared.frontmostApplication == app &&
+        !NSApp.isActive && !IsSecureEventInputEnabled() && UserDefaults.standard.bool(forKey: Self.setting) &&
+        session.phase == .listening && !Task.isCancelled &&
+        revision == token
+    }
+    func abort() { if revision == token { stop() } }
+    let selected = Insertion.selected
+    guard eligible() else { abort(); return }
+    if !selected {
       guard let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-        let source = Insertion.source(), TISSelectInputSource(source) == noErr
-      else {
-        stop()
-        return
-      }
+        let source = Insertion.source(),
+        let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+        CFEqual(current, original), !CFEqual(current, source), eligible()
+      else { abort(); return }
+      // stop() can run inside selection or even after a failed switch.
       previous = original
+      guard TISSelectInputSource(source) == noErr, eligible() else { abort(); return }
     }
     connection = Task { [weak self] in
       // Never call the remote client during its activation callback.
       for delay in [0, 20, 30, 60, 120, 240, 360] {
         if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
-        guard !Task.isCancelled, let self else { return }
+        guard !Task.isCancelled, let self, self.revision == token else { return }
         guard self.valid(app) else {
-          self.stop()
+          if self.revision == token { self.stop() }
           return
         }
         if let candidate = YapController.active, let observed = candidate.publication,
@@ -84,12 +99,14 @@ import InputBridge
           return
         }
       }
-      self?.stop()
+      if self?.revision == token { self?.stop() }
     }
   }
 
   func stop() {
     guard session != nil, !handling else { return }
+    revision &+= 1
+    let token = revision
     connection?.cancel()
     connection = nil
     let wasArmed = authorization != nil
@@ -100,10 +117,12 @@ import InputBridge
     session = nil
     target = nil
     if wasArmed { changed() }
-    if let original = previous {
-      previous = nil
-      if Insertion.selected { TISSelectInputSource(original) }
-    }
+    guard revision == token, let original = previous else { return }
+    let source = Insertion.selected ? Insertion.source() : nil
+    let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+    guard revision == token else { return }
+    previous = nil
+    if let source, let current, CFEqual(current, source) { TISSelectInputSource(original) }
   }
 
   func switched(to app: NSRunningApplication) {
