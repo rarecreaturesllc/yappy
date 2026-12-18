@@ -68,7 +68,16 @@ final class App: NSObject, NSApplicationDelegate {
     }
     if CommandLine.arguments.contains("--check-input") {
       YapCheck { self.testInput() }
-      exit(0)
+      Task {
+        do {
+          try await testDeliveryPolling()
+          exit(0)
+        } catch {
+          print("Delivery polling failed:", error)
+          exit(1)
+        }
+      }
+      return
     }
     (Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system)
       .apply()

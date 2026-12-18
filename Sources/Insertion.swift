@@ -296,6 +296,35 @@ struct SourceRegistration {
     }
   }
 
+  // Poll only while no write has been attempted. A missing controller,
+  // disconnected client or pending identity can resolve on the next callback.
+  static func pollDelivery(
+    waitMS: Int,
+    now: () -> ContinuousClock.Instant = { .now },
+    pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    probe: () -> Outcome?
+  ) async throws -> Outcome? {
+    let limit = now() + .milliseconds(waitMS)
+    repeat {
+      try Task.checkCancellation()
+      if let outcome = probe() { return outcome }
+      try await pause(.milliseconds(6))
+    } while now() < limit
+    return nil
+  }
+
+  static func deliveryOutcome(_ result: YapDelivery, blocked: @autoclosure () -> Outcome) -> Outcome? {
+    switch result {
+    case .sent: return .inserted
+    case .uncertain: return .uncertain
+    case .composing: return .composing
+    case .noCaret: return .noCaret
+    case .blocked: return blocked()
+    case .connecting, .unavailable: return nil
+    @unknown default: return .uncertain
+    }
+  }
+
   func deliver(_ text: String, manualRetry: Bool = false) async throws -> Outcome {
     let token = ticket
     defer { if ticket == token { reset() } }
@@ -356,42 +385,25 @@ struct SourceRegistration {
       // Give the client's activation/deactivation messages a turn on the
       // main run loop before inspecting a possibly retained connection.
       try await Task.sleep(for: .milliseconds(warm && attempt.step == .direct ? 4 : 8))
-      let limit = ContinuousClock.now + .milliseconds(attempt.waitMS)
-      repeat {
-        try Task.checkCancellation()
+      let outcome = try await Self.pollDelivery(waitMS: attempt.waitMS) {
         guard token == ticket, !interrupted else { return .focusChanged }
-        if attempt.step != .direct && NSApp.isActive {
-          try await Task.sleep(for: .milliseconds(6))
-          continue
-        }
+        if attempt.step != .direct && NSApp.isActive { return nil }
         guard valid(target) else { return blocked(target) }
-        if let controller = YapController.active {
-          guard Self.selected else { return .unavailable }
-          let result = controller.insert(text, into: id) {
-            token == self.ticket && self.valid(target) && Self.selected && !Task.isCancelled
-          }
-          switch result {
-          case .sent:
-            if valid(target), YapController.active === controller {
-              lastController = controller
-              lastRecipient = target
-            }
-            return .inserted
-          case .uncertain: return .uncertain
-          case .composing: return .composing
-          case .noCaret: return .noCaret
-          case .blocked: return blocked(target)
-          case .connecting:
-            // Activation can precede publication of the client identity.
-            // Keep this controller only within the bounded polling window.
-            break
-          default:
-            // Disconnected or a different client. Wait for a fresh callback.
-            if YapController.active === controller { YapController.active = nil }
-          }
+        guard let controller = YapController.active else { return nil }
+        guard Self.selected else { return .unavailable }
+        let result = controller.insert(text, into: id) {
+          token == self.ticket && self.valid(target) && Self.selected && !Task.isCancelled
         }
-        try await Task.sleep(for: .milliseconds(6))
-      } while ContinuousClock.now < limit
+        if result == .sent, valid(target), YapController.active === controller {
+          lastController = controller
+          lastRecipient = target
+        } else if result == .unavailable, YapController.active === controller {
+          // Retain a connecting client, but wait for a fresh callback if it disconnected.
+          YapController.active = nil
+        }
+        return Self.deliveryOutcome(result, blocked: blocked(target))
+      }
+      if let outcome { return outcome }
     }
     try Task.checkCancellation()
     guard ticket == token else { throw CancellationError() }

@@ -457,6 +457,55 @@ extension App {
 }
 
 extension App {
+  // Inject time and an in-process IMK client into the production polling loop.
+  // No input source selection, UI activation, real sleep or keyboard events.
+  func testDeliveryPolling() async throws {
+    typealias Step = Insertion.ConnectionStep
+    let plans = Step.plan(for: "test.editor") + Step.plan(for: "com.apple.Safari")
+      + Step.plan(for: "com.apple.Safari", manualRetry: true)
+    var checked = 0
+    for budget in Set(plans.map { $0.waitMS }).sorted() {
+      // Polling starts immediately and stops strictly before the deadline.
+      let slots = (budget + 5) / 6
+      for delay in 0...slots {
+        for expected in [Insertion.Outcome.inserted, .uncertain, .focusChanged, .noCaret, .composing] {
+          let client = ChangingClient()
+          client.target = ""
+          let caret = NSRange(location: 0, length: 0)
+          client.carets = [caret, caret, NSRange(location: 4, length: 0)]
+          client.echo = expected == .uncertain ? "oops" : "text"
+          if expected == .noCaret { client.carets = [NSRange(location: NSNotFound, length: 0)] }
+          if expected == .composing { client.marks = [NSRange(location: 0, length: 1)] }
+          var clock = ContinuousClock.now
+          var probes = 0
+          let result = try await Insertion.pollDelivery(
+            waitMS: budget, now: { clock }, pause: { clock = clock.advanced(by: $0) }
+          ) {
+            precondition(probes < slots && client.commits == 0)
+            if probes == delay { client.target = "test.editor" }
+            probes += 1
+            let delivery = YapInsert(client, "test.editor", "text") { expected != .focusChanged }
+            return Insertion.deliveryOutcome(delivery, blocked: .focusChanged)
+          }
+          precondition(result == (delay < slots ? expected : nil))
+          precondition(probes == min(delay + 1, slots))
+          let attempted = delay < slots && (expected == .inserted || expected == .uncertain)
+          precondition(client.commits == (attempted ? 1 : 0))
+          checked += 1
+        }
+      }
+      var probes = 0
+      do {
+        _ = try await Insertion.pollDelivery(waitMS: budget, pause: { _ in throw CancellationError() }) {
+          probes += 1
+          return nil
+        }
+        preconditionFailure("Cancellation lost")
+      } catch is CancellationError { precondition(probes == 1) }
+    }
+    print("\(checked) delayed identity and delivery cases passed, including timeout boundaries")
+  }
+
   func testInput() {
     testStatusActions()
     typealias Target = Insertion.ManualTarget
@@ -577,19 +626,6 @@ extension App {
     unstable.carets = [missing]
     verify(!YapCanReceiveReturn(unstable, "test.editor"))
     let accepted = NSRange(location: 4, length: 0)
-    for delay in 1...8 {
-      let pending = ChangingClient()
-      pending.target = ""
-      for _ in 0..<delay {
-        verify(YapInsert(pending, "test.editor", "text") { true } == .connecting)
-      }
-      verify(pending.commits == 0)
-      pending.target = "test.editor"
-      pending.echo = "text"
-      pending.carets = [empty, empty, accepted]
-      verify(YapInsert(pending, "test.editor", "text") { true } == .sent)
-      verify(pending.commits == 1)
-    }
     for echo: String? in [nil, "ot", "oops", "text"] {
       unstable.carets = [empty, empty, accepted]
       unstable.echo = echo
