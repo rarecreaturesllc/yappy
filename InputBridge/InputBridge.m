@@ -94,8 +94,10 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
     id<IMKTextInput> client = obj;
     BOOL sent = NO;
     @try {
-        if (!client || !text.length || !target.length ||
-            ![[client bundleIdentifier] isEqualToString:target]) return YapDeliveryUnavailable;
+        if (!client || !text.length || !target.length) return YapDeliveryUnavailable;
+        NSString *identifier = [client bundleIdentifier];
+        if (!identifier.length) return YapDeliveryConnecting;
+        if (![identifier isEqualToString:target]) return YapDeliveryUnavailable;
         NSRange caret = [client selectedRange];
         if (caret.location >= NSNotFound || caret.length >= NSNotFound) return YapDeliveryNoCaret;
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
@@ -104,31 +106,26 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
         // after probing spacing, at the last point before the one-way insert.
         if (!NSEqualRanges(caret, [client selectedRange])) return YapDeliveryBlocked;
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
-        if (!mayCommit()) return YapDeliveryBlocked;
+        if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
+            return YapDeliveryBlocked;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
-        // Safari can send an insert event even when maxlength clips all
-        // or part of the text. A page may also cancel beforeinput. Check
-        // only the resulting selection, never the contents of the field.
-        // A canceled edit may move the caret to the end, too. Any unexpected
-        // position is ambiguous, so keep the transcript without resending.
-        if (forReturn || YapIsSafari(target)) {
-            if (!mayCommit()) return YapDeliveryUncertain;
-            NSRange after = [client selectedRange];
-            if (after.location >= NSNotFound || after.length ||
-                after.location < caret.location || after.location - caret.location != text.length)
+        // Any editor can silently reject or clip input. Keep the transcript
+        // recoverable on ambiguous acknowledgement. Never send a second edit.
+        if (!mayCommit()) return YapDeliveryUncertain;
+        NSRange after = [client selectedRange];
+        if (after.location >= NSNotFound || after.length ||
+            after.location < caret.location || after.location - caret.location != text.length ||
+            ![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
+            return YapDeliveryUncertain;
+        if (forReturn) {
+            // Only authorize Return after an exact echo of our edit.
+            NSRange inserted = NSMakeRange(caret.location, text.length);
+            NSString *echo = [client attributedSubstringFromRange:inserted].string;
+            if (![echo isEqualToString:text] || YapHasComposition([client markedRange]) ||
+                !NSEqualRanges([client selectedRange], after) ||
+                ![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
                 return YapDeliveryUncertain;
-            if (forReturn) {
-                // Only authorize the actual Return after the editor reports
-                // precisely the new text. Never fetch the rest of the draft.
-                if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
-                    return YapDeliveryUncertain;
-                NSRange inserted = NSMakeRange(caret.location, text.length);
-                NSString *echo = [client attributedSubstringFromRange:inserted].string;
-                if (![echo isEqualToString:text] || YapHasComposition([client markedRange]) ||
-                    !NSEqualRanges([client selectedRange], after) || !mayCommit())
-                    return YapDeliveryUncertain;
-            }
         }
         return YapDeliverySent;
     } @catch (NSException *exception) {

@@ -475,7 +475,7 @@ extension App {
     verify(YapInsert(unstable, "test.editor", "text") { true } == .composing)
     verify(unstable.commits == 0)
     unstable.marks = [missing]
-    verify(YapInsert(unstable, "test.editor", "text") { true } == .sent)
+    verify(YapInsert(unstable, "test.editor", "text") { true } == .uncertain)
     verify(unstable.commits == 1)
     verify(!YapCanReceiveReturn(nil, "test.editor"))
     verify(!YapCanReceiveReturn(unstable, "wrong.app"))
@@ -486,6 +486,18 @@ extension App {
     unstable.carets = [missing]
     verify(!YapCanReceiveReturn(unstable, "test.editor"))
     let accepted = NSRange(location: 4, length: 0)
+    for delay in 1...8 {
+      let pending = ChangingClient()
+      pending.target = ""
+      for _ in 0..<delay {
+        verify(YapInsert(pending, "test.editor", "text") { true } == .connecting)
+      }
+      verify(pending.commits == 0)
+      pending.target = "test.editor"
+      pending.carets = [empty, empty, accepted]
+      verify(YapInsert(pending, "test.editor", "text") { true } == .sent)
+      verify(pending.commits == 1)
+    }
     for echo: String? in [nil, "ot", "oops", "text"] {
       unstable.carets = [empty, empty, accepted]
       unstable.echo = echo

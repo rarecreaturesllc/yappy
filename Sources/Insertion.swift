@@ -353,6 +353,10 @@ struct SourceRegistration {
           case .composing: return .composing
           case .noCaret: return .noCaret
           case .blocked: return blocked(target)
+          case .connecting:
+            // Activation can precede publication of the client identity.
+            // Keep this controller only within the bounded polling window.
+            break
           default:
             // Disconnected or a different client. Wait for a fresh callback.
             if YapController.active === controller { YapController.active = nil }
