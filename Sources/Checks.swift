@@ -459,6 +459,22 @@ extension App {
 extension App {
   func testInput() {
     testStatusActions()
+    typealias Target = Insertion.ManualTarget
+    let time = Date(timeIntervalSince1970: 100)
+    let apps: [Target?] = [
+      nil,
+      Target(pid: 7, launched: time, bundle: "com.openai.codex", name: "ChatGPT"),
+      Target(pid: 8, launched: time, bundle: "com.apple.TextEdit", name: "TextEdit"),
+      Target(pid: 8, launched: time, bundle: "com.openai.codex", name: "ChatGPT"),
+      Target(pid: 7, launched: time, bundle: "other", name: "ChatGPT"),
+      Target(pid: 7, launched: time.addingTimeInterval(1), bundle: "com.openai.codex", name: "ChatGPT"),
+    ]
+    for (i, displayed) in apps.enumerated() {
+      for (j, current) in apps.enumerated() {
+        precondition(Target.matches(displayed, current) == (i == j && displayed != nil))
+      }
+    }
+    print("36 foreground destination comparisons passed")
     do { try testHistory() } catch {
       print("History fixture failed:", error)
       exit(1)

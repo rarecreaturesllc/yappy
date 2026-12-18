@@ -175,11 +175,36 @@ struct SourceRegistration {
       : "In Keyboard settings, add yappy under Text Input → Edit. You may need to log out and back in first."
   }
 
-  func captureTarget() {
+  // A manual Insert/Retry must still point at the foreground process
+  // shown on the button's panel, even if an activation callback is late.
+  struct ManualTarget: Hashable {
+    let pid: pid_t
+    let launched: Date?
+    let bundle: String
+    let name: String
+
+    @MainActor static func snapshot(_ app: NSRunningApplication?) -> Self? {
+      guard let app, app != .current, !app.isTerminated,
+        let id = app.bundleIdentifier, !id.isEmpty, id != Insertion.identifier
+      else { return nil }
+      let label = app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines)
+      return Self(pid: app.processIdentifier, launched: app.launchDate, bundle: id,
+                  name: label.flatMap { $0.isEmpty ? nil : $0 } ?? id)
+    }
+
+    static func matches(_ displayed: Self?, _ current: Self?) -> Bool {
+      guard let displayed, let current else { return false }
+      return displayed == current
+    }
+  }
+
+  @discardableResult
+  func captureTarget() -> NSRunningApplication? {
     reset()
     interrupted = false
     target = NSWorkspace.shared.frontmostApplication
     if target != lastRecipient { invalidateConnection() }
+    return target
   }
 
   private func canReuse(_ app: NSRunningApplication) -> Bool {

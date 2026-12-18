@@ -533,11 +533,15 @@ struct DictationDraft {
     cancel()
   }
 
-  func retryInsertion() {
+  func retryInsertion(in displayed: Insertion.ManualTarget?) {
     guard phase == .retry, !preview.isEmpty else { return }
     let token = generation
     let text = preview
-    Insertion.shared.captureTarget()
+    let captured = Insertion.ManualTarget.snapshot(Insertion.shared.captureTarget())
+    guard Insertion.ManualTarget.matches(displayed, captured) else {
+      Insertion.shared.reset()
+      return
+    }
     phase = .finishing
     notice = ""
     operation = Task {

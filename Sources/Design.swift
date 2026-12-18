@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 let ink = Color(red: 0.105, green: 0.085, blue: 0.17)
@@ -447,6 +448,7 @@ struct Overlay: View {
 
   var interactive = true
   @State private var hovering = false
+  @State private var destination: Insertion.ManualTarget?
   private var liveText: Bool { !compact && !session.preview.isEmpty }
 
   var body: some View {
@@ -577,11 +579,22 @@ struct Overlay: View {
           stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.13)],
           startPoint: follow ? .top : .bottom, endPoint: follow ? .bottom : .top)
       )
-    }.frame(maxHeight: 63).fixedSize(horizontal: false, vertical: true)
+    }.frame(maxHeight: follow ? 63 : 42).fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func refreshDestination() {
+    guard interactive else { return }
+    destination = Insertion.ManualTarget.snapshot(NSWorkspace.shared.frontmostApplication)
   }
 
   private var retry: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    let displayed = destination
+    return VStack(alignment: .leading, spacing: 7) {
+      if session.inputReady {
+        Text(displayed.map { "Insert into " + $0.name } ?? "Choose an app and click a text field.")
+          .font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+          .padding(.horizontal, 8)
+      }
       HStack(spacing: 9) {
         VStack(spacing: 2) {
           ForEach(0..<3, id: \.self) { _ in
@@ -608,13 +621,21 @@ struct Overlay: View {
             .fixedSize().help("Copy transcript to paste with ⌘V")
         }
         if session.inputReady {
-          action(session.retryTitle, perform: session.retryInsertion)
+          action(session.retryTitle) {
+            session.retryInsertion(in: displayed)
+            refreshDestination()
+          }.id(displayed).disabled(displayed == nil)
         } else {
           action("Set up", perform: session.showInsertion)
         }
         dismiss("Dismiss transcript")
       }
-    }.padding(.top, 16).padding(.horizontal, 11).padding(.bottom, 10).frame(width: 390)
+    }.padding(.top, 13).padding(.horizontal, 11).padding(.bottom, 10).frame(width: 390)
+      .onAppear { refreshDestination() }
+      .onDisappear { destination = nil }
+      .onReceive(NSWorkspace.shared.notificationCenter.publisher(
+        for: NSWorkspace.didActivateApplicationNotification
+      )) { _ in refreshDestination() }
   }
 
   private var error: some View {

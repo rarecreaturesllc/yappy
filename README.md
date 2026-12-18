@@ -45,7 +45,7 @@ A new press during a short final transcription can start the next dictation once
 
 ## How text reaches the cursor
 
-To try a field without speaking, click the dog and choose **Insertion → Try sample text**. Click the field and press **Insert** on the yappy panel. This uses the same native delivery as dictation and leaves History untouched.
+To try a field without speaking, click the dog and choose **Insertion → Try sample text**. Click the field, check the app named on the yappy panel, then press **Insert**. If the wrong app is shown, bring the intended app to the front and click the field again. This uses the same native delivery as dictation and leaves History untouched.
 
 yappy uses [Apple InputMethodKit](https://developer.apple.com/documentation/inputmethodkit). By default it registers specific hotkeys and requests no ordinary key events from the input controller. With Submit on Return enabled, yappy connects during dictation and temporarily requests key-down events in the connected editor. It checks the key code and modifiers for an unmodified Return or keypad Enter and passes other keys through. It does not record keystrokes. Before letting Return through, it checks the caret and the exact range it just inserted. Direct insertion requires trusting yappy as an input source. macOS warns that input sources can access typed text while selected. yappy does not require root access, Accessibility, Input Monitoring, Automation or System & App Protection Override.
 
