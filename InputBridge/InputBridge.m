@@ -81,8 +81,8 @@ BOOL YapCanReceiveReturn(id obj, NSString *target) {
     @try {
         if (!client || !target.length || ![[client bundleIdentifier] isEqualToString:target]) return NO;
         NSRange caret = [client selectedRange];
-        return caret.location < NSNotFound && caret.length < NSNotFound &&
-               !YapHasComposition([client markedRange]);
+        return caret.location < NSNotFound && caret.length < NSNotFound - caret.location &&
+               !YapHasComposition([client markedRange]) && [[client bundleIdentifier] isEqualToString:target];
     } @catch (NSException *exception) { return NO; }
 }
 
@@ -101,8 +101,7 @@ static BOOL YapSelectionSample(id<IMKTextInput> client, NSRange selection, unich
     return YES;
 }
 
-static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forReturn,
-                             BOOL (NS_NOESCAPE ^mayCommit)(void)) {
+YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAPE ^mayCommit)(void)) {
     id<IMKTextInput> client = obj;
     BOOL sent = NO;
     @try {
@@ -131,6 +130,7 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
             if (!YapSelectionSample(client, caret, current) ||
                 memcmp(anchor, current, MIN(8, caret.length) * sizeof(unichar))) return YapDeliveryBlocked;
         }
+        if (text.length >= NSNotFound - caret.location) return YapDeliveryNoCaret;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
         // Any editor can silently reject or clip input. Keep the transcript
@@ -145,25 +145,19 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
         // where the new caret would be. Check only the proposed edit span.
         NSRange inserted = NSMakeRange(caret.location, text.length);
         NSString *echo = [client attributedSubstringFromRange:inserted].string;
-        if (![echo isEqualToString:text] || !mayCommit()) return YapDeliveryUncertain;
-        if (forReturn) {
-            if (YapHasComposition([client markedRange]) ||
-                !NSEqualRanges([client selectedRange], after) ||
-                ![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
-                return YapDeliveryUncertain;
-        }
+        // Reading the echo can switch clients or start a marked-text session.
+        if (![echo isEqualToString:text] || !mayCommit() ||
+            YapHasComposition([client markedRange]) || !NSEqualRanges([client selectedRange], after) ||
+            ![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
+            return YapDeliveryUncertain;
         return YapDeliverySent;
     } @catch (NSException *exception) {
         return sent ? YapDeliveryUncertain : YapDeliveryUnavailable;
     }
 }
 
-YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAPE ^mayCommit)(void)) {
-    return YapCommit(obj, target, text, NO, mayCommit);
-}
-
 YapDelivery YapInsertForReturn(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAPE ^mayCommit)(void)) {
-    return YapCommit(obj, target, text, YES, mayCommit);
+    return YapInsert(obj, target, text, mayCommit);
 }
 
 void YapCheck(void (^block)(void)) {

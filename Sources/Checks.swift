@@ -13,12 +13,15 @@ private final class ChangingClient: NSObject {
   var commits = 0
   var target = "test.editor"
   var echo: String?
+  var afterEcho: (() -> Void)?
   var selectedPrefix: String?
   @objc func attributedSubstringFromRange(_ range: NSRange) -> NSAttributedString? {
+    if afterEcho != nil && commits == 0 { return nil }
     if let selectedPrefix, range == NSRange(location: 0, length: selectedPrefix.utf16.count) {
       return NSAttributedString(string: selectedPrefix)
     }
     guard let echo, range.location == 0, range.length == echo.utf16.count else { return nil }
+    if commits > 0 { afterEcho?() }
     return NSAttributedString(string: echo)
   }
   @objc func bundleIdentifier() -> String { target }
@@ -850,6 +853,30 @@ extension App {
     verify(register("12", installed) && calls == 4)
     verify(register("12", installed, force: true) && calls == 5)
     print("Input registration, update, reinstall and failed refresh recovery passed")
+    // The final remote echo can itself change the owner, caret or marked text.
+    var staleEchoes = 0
+    for identifier in ["test.editor", "com.apple.Safari", "com.apple.SafariTechnologyPreview"] {
+      for phrase in ["word", "é", "🌐", "字", "e\u{301}"] {
+        for fault in 0...3 {
+          let client = ChangingClient(), empty = NSRange(location: 0, length: 0)
+          client.target = identifier
+          client.carets = [empty, empty, NSRange(location: phrase.utf16.count, length: 0)]
+          client.echo = phrase
+          client.afterEcho = { [unowned client] in
+            switch fault {
+            case 1: client.target = "other.editor"
+            case 2: client.carets = [empty]
+            case 3: client.marks = [NSRange(location: 0, length: 1)]
+            default: break
+            }
+          }
+          let result = YapInsert(client, identifier, phrase) { true }
+          if result != (fault == 0 ? .sent : .uncertain) || client.commits != 1 { staleEchoes += 1 }
+        }
+      }
+    }
+    print("Post-echo changes: \(staleEchoes) failures in 60 cases")
+    verify(staleEchoes == 0)
     let unstable = ChangingClient()
     let empty = NSRange(location: 0, length: 0)
     let missing = NSRange(location: NSNotFound, length: NSNotFound)

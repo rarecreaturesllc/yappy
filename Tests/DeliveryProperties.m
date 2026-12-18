@@ -198,19 +198,23 @@ int main(void) {
                     if (outcome != expected || editor.commits != !editor.redirected) failures++;
                 }
             }
-            for (NSUInteger step = 0; step <= 5; step++) {
+            // Every read boundary, including a switch during echo and the first stable case.
+            for (NSUInteger step = 0; step <= 6; step++) {
                 for (NSUInteger end = 0; end <= text.length + 1; end++) {
-                    MovingEditor *editor = [MovingEditor new];
-                    editor.selectionLength = 1;
-                    editor.switchAt = step;
-                    editor.end = end;
-                    YapDelivery outcome = YapInsert(editor, @"editor", text, ^BOOL { return YES; });
-                    // Three selection observations precede a replacement, one follows it.
-                    BOOL shouldSend = step > 3;
-                    BOOL confirmed = step > 4 && end == text.length;
-                    if (editor.commits != shouldSend || (outcome == YapDeliverySent) != confirmed ||
-                        (outcome == YapDeliveryUncertain) != (shouldSend && !confirmed))
-                        failures++;
+                    for (int submit = 0; submit <= 1; submit++) {
+                        MovingEditor *editor = [MovingEditor new];
+                        editor.selectionLength = 1;
+                        editor.switchAt = step;
+                        editor.end = end;
+                        YapDelivery outcome = (submit ? YapInsertForReturn : YapInsert)(
+                            editor, @"editor", text, ^BOOL { return YES; });
+                        // Three reads precede a replacement. Read after writing, then after echo.
+                        BOOL shouldSend = step > 3;
+                        BOOL confirmed = step > 5 && end == text.length;
+                        if (editor.commits != shouldSend || (outcome == YapDeliverySent) != confirmed ||
+                            (outcome == YapDeliveryUncertain) != (shouldSend && !confirmed))
+                            failures++;
+                    }
                 }
             }
         }
