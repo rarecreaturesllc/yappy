@@ -127,6 +127,7 @@ struct SourceRegistration {
   static let shared = Insertion()
   private var server: IMKServer?
   private var previous: TISInputSource?
+  private var pendingSelection = false
   private var preparation: Task<Void, Never>?
   private var target: NSRunningApplication?
   private var ticket = 0
@@ -260,7 +261,8 @@ struct SourceRegistration {
       let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(), token == ticket
     else { return }
     YapController.active = nil
-    guard select(source, replacing: original, token: token, allowed: { valid(target) }) else { return }
+    guard select(source, replacing: original, token: token, preparing: true,
+                 allowed: { valid(target) }) else { return }
     preparation = Task { [weak self] in
       await Self.awaitPreparation(token: token, current: { self?.ticket }) {
         self?.endPreparation()
@@ -290,13 +292,15 @@ struct SourceRegistration {
   // TIS calls can synchronously change the source or start another request.
   // Publish the layout before selection so even a reentrant reset can restore it.
   private func select(
-    _ source: TISInputSource, replacing original: TISInputSource, token: Int, allowed: () -> Bool
+    _ source: TISInputSource, replacing original: TISInputSource, token: Int,
+    preparing: Bool = false, allowed: () -> Bool
   ) -> Bool {
     guard allowed(), !Task.isCancelled, let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
       token == ticket, previous == nil else { return false }
     guard CFEqual(current, original), !CFEqual(current, source) else { interrupted = true; return false }
     previous = original
     let status = TISSelectInputSource(source)
+    guard token == ticket, previous != nil else { return false }
     let after = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
     guard token == ticket, previous != nil else { return false }
     if let after, CFEqual(after, source) {
@@ -304,7 +308,10 @@ struct SourceRegistration {
       if status != noErr { endPreparation(); return false }
       return true
     }
-    if let after, CFEqual(after, original), status == noErr { return true } // activation pending
+    if let after, CFEqual(after, original), status == noErr {
+      pendingSelection = preparing
+      return true
+    }
     previous = nil
     if after.map({ !CFEqual($0, original) }) ?? true { interrupted = true }
     return false
@@ -315,6 +322,7 @@ struct SourceRegistration {
     let token = ticket
     preparation?.cancel()
     preparation = nil
+    pendingSelection = false
     guard let original = previous else { return true }
     previous = nil
     // A callback during the bundle check can select a different layout.
@@ -450,11 +458,15 @@ struct SourceRegistration {
     _ attempt: (step: ConnectionStep, waitMS: Int), warm: Bool,
     now: () -> ContinuousClock.Instant = { .now },
     pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    selectionFailure: () -> Outcome? = { nil },
     publication: () -> YapController.Publication?, current: () -> Bool, panelActive: () -> Bool,
     probe: (YapController.Publication?) -> Outcome?
   ) async throws -> Outcome? {
     // Give activation and deactivation callbacks a turn before the first probe.
     try await pause(.milliseconds(warm && attempt.step == .direct ? 4 : 8))
+    try Task.checkCancellation()
+    guard current() else { return .focusChanged }
+    if let failure = selectionFailure() { return failure }
     var lastProbe: YapController.Publication?
     var waiting = false
     return try await pollDelivery(
@@ -500,11 +512,21 @@ struct SourceRegistration {
     // reuse a previously successful controller for the same uninterrupted app.
     let warm = canReuse(target)
     let alreadySelected = Self.selected
-    guard token == ticket, Self.claimSelection(warm: warm, selected: alreadySelected, prepared: previous != nil,
-                                             discard: { YapController.active = nil }) else { return .unavailable }
+    guard token == ticket else { return .focusChanged }
+    // A successful preparation may still show the original layout. Let only
+    // that request finish during the existing direct settle. Never reselect.
+    let settling = pendingSelection && !alreadySelected
+    pendingSelection = false
+    if settling {
+      guard let original = previous, let before = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+        token == ticket, CFEqual(before, original), YapController.active == nil else { return .unavailable }
+    } else {
+      guard Self.claimSelection(warm: warm, selected: alreadySelected, prepared: previous != nil,
+                                discard: { YapController.active = nil }) else { return .unavailable }
+    }
     guard token == ticket else { return .focusChanged }
     invalidateConnection()
-    if !alreadySelected {
+    if !alreadySelected && !settling {
       guard let original = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
         select(source, replacing: original, token: token, allowed: { valid(target) })
       else { return .unavailable }
@@ -539,7 +561,14 @@ struct SourceRegistration {
           refresh: attempt.step == .cycleInPanel)
       }
       let outcome = try await Self.pollStep(
-        attempt, warm: warm, publication: { YapController.active?.publication },
+        attempt, warm: warm, selectionFailure: {
+          guard settling && attempt.step == .direct else { return nil }
+          guard valid(target), token == ticket else { return blocked(target) }
+          let after = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+          guard token == ticket, valid(target), token == ticket else { return blocked(target) }
+          guard let after, previous != nil, CFEqual(after, source) else { return .unavailable }
+          return nil
+        }, publication: { YapController.active?.publication },
         current: { token == ticket && !interrupted }, panelActive: { NSApp.isActive }
       ) { observed in
         guard valid(target) else { return blocked(target) }

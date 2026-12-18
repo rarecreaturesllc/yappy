@@ -108,6 +108,36 @@ extension App {
     }
     precondition(missedBefore == 1542 && recovered == missedBefore)
     print("\(timers) preparation races and \(count) activation schedules passed, \(recovered) early panel recoveries")
+    // A pending preparation uses the first direct settle, never an extra
+    // sleep. Even an immediately available client must wait for confirmation.
+    var pending = 0
+    for attempt in [client[0], safari[0]] {
+      for arrival in 0...9 {
+        for revoked in [false, true] {
+          var waits = 0, confirmations = 0, probes = 0
+          let result = try await Insertion.pollStep(
+            attempt, warm: false, pause: { duration in
+              waits += 1
+              precondition(waits == 1 && duration == .milliseconds(8))
+            }, selectionFailure: {
+              precondition(waits == 1)
+              confirmations += 1
+              return arrival > 8 ? .unavailable : nil
+            }, publication: { YapController.Publication(at: origin) },
+            current: { !revoked }, panelActive: { false }
+          ) { _ in
+            precondition(confirmations == 1)
+            probes += 1
+            return .uncertain
+          }
+          let expected: Insertion.Outcome = revoked ? .focusChanged : arrival == 9 ? .unavailable : .uncertain
+          precondition(result == expected && probes == (expected == .uncertain ? 1 : 0))
+          precondition(waits == 1 && confirmations == (revoked ? 0 : 1))
+          pending += 1
+        }
+      }
+    }
+    print("\(pending) pending keyboard selection checks passed")
     try await testPanelWake()
   }
 
