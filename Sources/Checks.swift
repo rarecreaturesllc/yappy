@@ -1117,6 +1117,7 @@ extension App {
     print("Safari accepted, clipped, rejected and unconfirmed edits sent at most once")
     print("Disconnected app, missing caret and changing selection/composition checks passed")
     let recovery = Session()
+    ReturnKey.checkDeferredStop(recovery)
     let local = NSPasteboard.withUniqueName()
     defer { local.releaseGlobally() }
     let clipboard = NSPasteboard.general.changeCount

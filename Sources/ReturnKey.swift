@@ -66,7 +66,7 @@ import InputBridge
         session.phase == .listening && !Task.isCancelled &&
         revision == token
     }
-    func abort() { if revision == token { stop() } }
+    func abort() { stop(ifCurrent: token) }
     let selected = Insertion.selected
     guard eligible() else { abort(); return }
     if !selected {
@@ -85,7 +85,7 @@ import InputBridge
         if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
         guard !Task.isCancelled, let self, self.revision == token else { return }
         guard self.valid(app) else {
-          if self.revision == token { self.stop() }
+          self.stop(ifCurrent: token)
           return
         }
         if let candidate = YapController.active, let observed = candidate.publication,
@@ -99,12 +99,12 @@ import InputBridge
           return
         }
       }
-      if self?.revision == token { self?.stop() }
+      self?.stop(ifCurrent: token)
     }
   }
 
-  func stop() {
-    guard session != nil, !handling else { return }
+  func stop(ifCurrent expected: Int? = nil) {
+    guard expected == nil || expected == revision, session != nil, !handling else { return }
     revision &+= 1
     let token = revision
     connection?.cancel()
@@ -125,19 +125,35 @@ import InputBridge
     if let source, let current, CFEqual(current, source) { TISSelectInputSource(original) }
   }
 
+  // Cross the revision wrap with a reused recorder, without selecting a keyboard.
+  static func checkDeferredStop(_ recorder: Session) {
+    let key = ReturnKey()
+    key.revision = Int.max - 8
+    var expired = [Int]()
+    for _ in 0..<20 {
+      key.session = recorder
+      for token in expired { key.stop(ifCurrent: token) }
+      precondition(key.session === recorder)
+      expired.append(key.revision)
+      key.stop(ifCurrent: key.revision)
+      precondition(key.session == nil)
+    }
+  }
+
   func switched(to app: NSRunningApplication) {
     if let target, target != app { stop() }
   }
 
   func disconnected(_ old: YapController) {
     guard controller === old else { return }
+    let token = revision
     // Reclaim the shortcut synchronously. Restore the keyboard only after
     // Text Input Services has finished deactivating the connection.
     authorization = nil
     session?.returnArmed = false
     changed()
     DispatchQueue.main.async { [weak self, old] in
-      if self?.controller === old, self?.authorization == nil { self?.stop() }
+      if self?.controller === old, self?.authorization == nil { self?.stop(ifCurrent: token) }
     }
   }
 
@@ -158,10 +174,11 @@ import InputBridge
     guard accepts(candidate), !handling, let session, session.phase == .listening,
       let app = target, let id = app.bundleIdentifier
     else { return true }
+    let token = revision
     handling = true
     defer {
       handling = false
-      DispatchQueue.main.async { self.stop() }
+      DispatchQueue.main.async { self.stop(ifCurrent: token) }
     }
     let maySubmit = session.finishWithReturn { text in
       guard self.valid(app), self.accepts(candidate) else { return .focusChanged }
