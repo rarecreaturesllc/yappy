@@ -35,43 +35,40 @@ static unichar YapNeighbor(id<IMKTextInput> client, NSUInteger index, BOOL befor
     }
 }
 
-static BOOL YapNeedsSeparator(unichar left, unichar right) {
-    if (!left || !right) return NO;
-    NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-    if ([space characterIsMember:left] || [space characterIsMember:right]) return NO;
+// Distinguish the character before a possible separator from the one after it.
+static BOOL YapAllowsSpace(unichar c, BOOL before) {
+    if (!c || [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:c]) return NO;
     static NSCharacterSet *open, *close;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         open = [NSCharacterSet characterSetWithCharactersInString:@"([{‘“'/-@#$"];
         close = [NSCharacterSet characterSetWithCharactersInString:@".,!?;:%…)]}’”'/-"];
     });
-    return ![open characterIsMember:left] && ![close characterIsMember:right];
+    return ![(before ? open : close) characterIsMember:c];
 }
 
-// Insert a replacement literally. At a word boundary, place the separator
-// on the side that needs it. Don't probe beyond an ordinary end-of-word
-// caret or guess what's on the other side of an unavailable range.
-static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text, NSRange caret) {
-    if (caret.length || caret.location >= NSNotFound) return text;
-    unichar left = caret.location ? YapNeighbor(client, caret.location - 1, YES) : 0;
-    if (caret.location && !left) return text;
-    if (!caret.location || [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:left]) {
-        unichar last = [text characterAtIndex:text.length - 1];
-        if ([NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:last]) return text;
-        unichar right = YapNeighbor(client, caret.location, NO);
-        return YapNeedsSeparator(last, right) ? [text stringByAppendingString:@" "] : text;
+static NSString *YapSpacedText(id<IMKTextInput> client, NSString *text, NSUInteger index) {
+    // Decide from the transcript first. Never ask the remote editor for
+    // adjacent text when neither boundary can take a separator.
+    BOOL prefix = index && YapAllowsSpace([text characterAtIndex:0], NO);
+    BOOL suffix = YapAllowsSpace([text characterAtIndex:text.length - 1], YES);
+    if (!prefix && !suffix) return text;
+    unichar left = index ? YapNeighbor(client, index - 1, YES) : 0;
+    if (!index || [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:left]) {
+        return suffix && YapAllowsSpace(YapNeighbor(client, index, NO), NO)
+            ? [text stringByAppendingString:@" "] : text;
     }
-    if (left == 0x2019) {
-        // A curly apostrophe can be either a contraction or a closing quote.
+    if (!prefix || !YapAllowsSpace(left, YES)) return text;
+    if (left == 0x2019 && text.length <= 2) {
+        // A curly apostrophe can be a contraction or a closing quote.
         static NSSet<NSString *> *endings;
         static dispatch_once_t once;
         dispatch_once(&once, ^{
             endings = [NSSet setWithArray:@[@"s", @"t", @"d", @"ll", @"ve", @"m", @"re"]];
         });
-        if (text.length <= 2 && [endings containsObject:text.lowercaseString]) return text;
+        if ([endings containsObject:text.lowercaseString]) return text;
     }
-    return YapNeedsSeparator(left, [text characterAtIndex:0])
-        ? [@" " stringByAppendingString:text] : text;
+    return [@" " stringByAppendingString:text];
 }
 
 BOOL YapIsSafari(NSString *bundleIdentifier) {
@@ -113,7 +110,7 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
         uint32_t anchor = caret.length ? YapSelectionPrefix(client, caret) : 0;
         if (caret.length && !anchor) return YapDeliveryBlocked;
-        text = YapSpacedText(client, text, caret);
+        if (!caret.length) text = YapSpacedText(client, text, caret.location);
         // Calls to the remote text client can pump the run loop. Revalidate
         // after probing spacing, at the last point before the one-way insert.
         if (!NSEqualRanges(caret, [client selectedRange])) return YapDeliveryBlocked;
