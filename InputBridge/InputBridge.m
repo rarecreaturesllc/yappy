@@ -101,12 +101,18 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
         NSRange caret = [client selectedRange];
         if (caret.location >= NSNotFound || caret.length >= NSNotFound) return YapDeliveryNoCaret;
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
+        // A single proxy can serve multiple fields in one app. Check one
+        // selected unit for changes during preflight without copying a draft.
+        unichar anchor = caret.length ? YapNeighbor(client, caret.location, NO) : 0;
+        if (caret.length && !anchor) return YapDeliveryBlocked;
         text = YapSpacedText(client, text, caret);
         // Calls to the remote text client can pump the run loop. Revalidate
         // after probing spacing, at the last point before the one-way insert.
         if (!NSEqualRanges(caret, [client selectedRange])) return YapDeliveryBlocked;
         if (YapHasComposition([client markedRange])) return YapDeliveryComposing;
         if (![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
+            return YapDeliveryBlocked;
+        if (caret.length && (YapNeighbor(client, caret.location, NO) != anchor || !mayCommit()))
             return YapDeliveryBlocked;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
@@ -118,11 +124,13 @@ static YapDelivery YapCommit(id obj, NSString *target, NSString *text, BOOL forR
             after.location < caret.location || after.location - caret.location != text.length ||
             ![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
             return YapDeliveryUncertain;
+        // A rejected replacement can collapse the old selection exactly
+        // where the new caret would be. Check only the proposed edit span.
+        NSRange inserted = NSMakeRange(caret.location, text.length);
+        NSString *echo = [client attributedSubstringFromRange:inserted].string;
+        if (![echo isEqualToString:text] || !mayCommit()) return YapDeliveryUncertain;
         if (forReturn) {
-            // Only authorize Return after an exact echo of our edit.
-            NSRange inserted = NSMakeRange(caret.location, text.length);
-            NSString *echo = [client attributedSubstringFromRange:inserted].string;
-            if (![echo isEqualToString:text] || YapHasComposition([client markedRange]) ||
+            if (YapHasComposition([client markedRange]) ||
                 !NSEqualRanges([client selectedRange], after) ||
                 ![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
                 return YapDeliveryUncertain;

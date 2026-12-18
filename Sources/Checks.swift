@@ -13,7 +13,11 @@ private final class ChangingClient: NSObject {
   var commits = 0
   var target = "test.editor"
   var echo: String?
+  var firstSelectedUnit: String?
   @objc func attributedSubstringFromRange(_ range: NSRange) -> NSAttributedString? {
+    if let firstSelectedUnit, range == NSRange(location: 0, length: 1) {
+      return NSAttributedString(string: firstSelectedUnit)
+    }
     guard let echo, range.location == 0, range.length == echo.utf16.count else { return nil }
     return NSAttributedString(string: echo)
   }
@@ -494,6 +498,7 @@ extension App {
       }
       verify(pending.commits == 0)
       pending.target = "test.editor"
+      pending.echo = "text"
       pending.carets = [empty, empty, accepted]
       verify(YapInsert(pending, "test.editor", "text") { true } == .sent)
       verify(pending.commits == 1)
@@ -515,6 +520,7 @@ extension App {
     let safari = ChangingClient()
     safari.target = "com.apple.Safari"
     let word = "Hi 🌳"
+    safari.echo = word
     let expected = NSRange(location: word.utf16.count, length: 0)
     let jumped = NSRange(location: expected.location + 12, length: 0)
     for after in [empty, NSRange(location: 2, length: 0), jumped, missing, some] {
@@ -525,9 +531,11 @@ extension App {
     }
     safari.carets = [empty, empty, expected]
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
+    safari.firstSelectedUnit = "x"
     safari.carets = [some, some, expected]
     verify(YapInsert(safari, safari.target, word) { true } == .sent)
     safari.carets = [empty, empty, expected]
+    safari.firstSelectedUnit = nil
     var stillFocused = true
     let outcome = YapInsert(safari, safari.target, word) {
       defer { stillFocused = false }

@@ -4,15 +4,28 @@
 
 @interface MovingEditor : NSObject
 @property NSUInteger probes, commits, switchAt, end;
+@property(copy) NSString *echo;
+@property BOOL reject, redirected;
+@property NSUInteger selectionLength;
 @end
 @implementation MovingEditor
 - (NSString *)bundleIdentifier { return self.probes >= self.switchAt ? @"other" : @"editor"; }
 - (NSRange)selectedRange {
     self.probes++;
-    return NSMakeRange(self.commits ? self.end : 0, self.commits ? 0 : 1);
+    return NSMakeRange(self.commits ? self.end : 0, self.commits ? 0 : self.selectionLength);
 }
 - (NSRange)markedRange { return NSMakeRange(NSNotFound, 0); }
-- (void)insertText:(id)text replacementRange:(NSRange)range { self.commits++; }
+- (NSAttributedString *)attributedSubstringFromRange:(NSRange)range {
+    NSString *unit = self.redirected && self.probes >= 2 ? @"B" : @"A";
+    NSString *value = self.echo ?: [@"" stringByPaddingToLength:self.selectionLength
+                                                   withString:unit startingAtIndex:0];
+    if (NSMaxRange(range) > value.length) return nil;
+    return [[NSAttributedString alloc] initWithString:[value substringWithRange:range]];
+}
+- (void)insertText:(id)text replacementRange:(NSRange)range {
+    self.commits++;
+    if (!self.reject) self.echo = text;
+}
 @end
 
 static int compare(const void *a, const void *b) {
@@ -51,9 +64,24 @@ int main(void) {
         int failures = 0;
         for (NSString *part in parts) {
             NSString *text = [part stringByAppendingString:@"!"];
+            for (int submit = 0; submit <= 1; submit++) {
+                for (int mode = 0; mode < 3; mode++) {
+                    MovingEditor *editor = [MovingEditor new];
+                    editor.switchAt = NSUIntegerMax;
+                    editor.selectionLength = editor.end = text.length;
+                    editor.reject = mode == 0;
+                    editor.redirected = mode == 1;
+                    YapDelivery outcome = (submit ? YapInsertForReturn : YapInsert)(
+                        editor, @"editor", text, ^BOOL { return YES; });
+                    YapDelivery expected = editor.reject ? YapDeliveryUncertain :
+                        editor.redirected ? YapDeliveryBlocked : YapDeliverySent;
+                    if (outcome != expected || editor.commits != !editor.redirected) failures++;
+                }
+            }
             for (NSUInteger step = 0; step <= 4; step++) {
                 for (NSUInteger end = 0; end <= text.length + 1; end++) {
                     MovingEditor *editor = [MovingEditor new];
+                    editor.selectionLength = 1;
                     editor.switchAt = step;
                     editor.end = end;
                     YapDelivery outcome = YapInsert(editor, @"editor", text, ^BOOL { return YES; });

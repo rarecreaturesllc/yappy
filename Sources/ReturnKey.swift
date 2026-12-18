@@ -143,11 +143,12 @@ import InputBridge
       handling = false
       DispatchQueue.main.async { self.stop() }
     }
+    let generation = candidate.activation
     let maySubmit = session.finishWithReturn { text in
       guard self.valid(app), self.accepts(candidate) else { return .focusChanged }
       let result = YapInsertForReturn(sender, id, text) {
         self.valid(app) && self.accepts(candidate) && candidate === YapController.active
-          && session.phase == .finishing
+          && generation == candidate.activation && session.phase == .finishing
       }
       switch result {
       case .sent: return .inserted

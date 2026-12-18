@@ -39,6 +39,7 @@ struct SourceRegistration {
     }
   }
   private var recipient: Any?
+  private(set) var activation = 0
   func acceptsReturn(in identifier: String) -> Bool {
     Self.active === self && YapCanReceiveReturn(client() ?? recipient, identifier)
   }
@@ -46,11 +47,13 @@ struct SourceRegistration {
     -> YapDelivery
   {
     guard Self.active === self else { return .unavailable }
+    let generation = activation
     return YapInsert(client() ?? recipient, identifier, text) {
-      Self.active === self && whileCurrent()
+      Self.active === self && self.activation == generation && whileCurrent()
     }
   }
   override func activateServer(_ sender: Any!) {
+    activation &+= 1
     super.activateServer(sender)
     recipient = sender
     // Don't call back across the process boundary during activation. Some
