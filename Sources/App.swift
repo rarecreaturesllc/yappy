@@ -293,7 +293,10 @@ final class App: NSObject, NSApplicationDelegate {
     add("Check for Updates…", #selector(check))
     menu.items.last?.isEnabled = canCheck
     menu.addItem(.separator())
-    add("Quit yappy", #selector(quit), "q")
+    // Let applicationWillTerminate preserve a finished transcript. A quit
+    // request is not an explicit discard, and AppKit may cancel termination.
+    menu.addItem(withTitle: "Quit yappy", action: #selector(NSApplication.terminate(_:)),
+                 keyEquivalent: "q").target = NSApp
     return menu
   }
 
@@ -360,10 +363,6 @@ final class App: NSObject, NSApplicationDelegate {
 
   }
   @objc func discard() { session.cancel() }
-  @objc func quit() {
-    discard()
-    NSApp.terminate(nil)
-  }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
     if session.phase != .finishing { show() }

@@ -112,7 +112,7 @@ extension App {
     save(Overlay(session: startup).environment(\.colorScheme, .dark), ".build/listening-dark.png")
   }
 
-  func testMenu() {
+  func testStatusActions() {
     precondition(!Self.showsMenu(.leftMouseUp, modifiers: []))
     precondition(Self.showsMenu(.rightMouseUp, modifiers: []))
     precondition(Self.showsMenu(.leftMouseUp, modifiers: .control))
@@ -120,9 +120,16 @@ extension App {
       let rows = statusMenu(canCheck: enabled).items.filter { !$0.isSeparatorItem }
       precondition(rows.map(\.title) == ["Settings…", "Check for Updates…", "Quit yappy"])
       precondition(
-        rows.map(\.action) == [#selector(App.settings), #selector(check), #selector(quit)])
-      precondition(rows[1].isEnabled == enabled && rows.allSatisfy { $0.target === self })
+        rows.map(\.action) == [
+          #selector(App.settings), #selector(check), #selector(NSApplication.terminate(_:)),
+        ])
+      precondition(rows[1].isEnabled == enabled && rows.prefix(2).allSatisfy { $0.target === self })
+      precondition(rows[2].target === NSApp && rows[2].keyEquivalent == "q")
     }
+    print("Quit reaches AppKit without discarding pending dictation")
+  }
+
+  func testMenu() {
     // Exercise the second click without activating the app or showing a dashboard.
     let fixture = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 4, height: 4),
@@ -451,6 +458,7 @@ extension App {
 
 extension App {
   func testInput() {
+    testStatusActions()
     do { try testHistory() } catch {
       print("History fixture failed:", error)
       exit(1)
