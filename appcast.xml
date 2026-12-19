@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.18</title>
+            <pubDate>Sat, 19 Dec 2026 15:16:41 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>34</sparkle:version>
+            <sparkle:shortVersionString>0.5.18</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Dictation now reuses audio buffers when live text is off, reducing memory allocations during recording.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.18/yappy-0.5.18.zip" length="4657920" type="application/octet-stream" sparkle:edSignature="P1MgQvkVk37YXMdJTlM1CNooaycCCYXP97xEqG+bxPKkP5Pj+F67TtbXz9hu2YYReISn+Q6LjA0szgdWPl4YBg=="/>
+        </item>
+        <item>
             <title>0.5.17</title>
             <pubDate>Fri, 18 Dec 2026 21:44:34 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[Submit on Return now connects when the recorder opens so you can type and press Return immediately when the plane is filled. If the plane stays outlined, Return only inserts.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.16/yappy-0.5.16.zip" length="5117181" type="application/octet-stream" sparkle:edSignature="cS0jZjClOiIMghHZ58Ygq+EuNGg6CsfFf9l3epTh4rjnHfyzYzLn74+TzYTQ5SAFdrbpiED4GmnU6zNYSQvqAg=="/>
-        </item>
-        <item>
-            <title>0.5.15</title>
-            <pubDate>Fri, 18 Dec 2026 21:25:08 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>31</sparkle:version>
-            <sparkle:shortVersionString>0.5.15</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Fixes a focus change that could split a word between yappy and the destination. Yappy waits for a short pause after typing before connecting. Press Return when the paper plane fills to insert and send.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.15/yappy-0.5.15.zip" length="5111667" type="application/octet-stream" sparkle:edSignature="yfokam7Pmj5QQWO085Yiu42c9ZvHj0XMEeVdik3j71ZVo218Ghg21HU9QszHOuu1H7Iy2WPr1EwoEvbC7EeYDw=="/>
         </item>
     </channel>
 </rss>
