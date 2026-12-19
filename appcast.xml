@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.14</title>
+            <pubDate>Fri, 18 Dec 2026 21:17:49 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>30</sparkle:version>
+            <sparkle:shortVersionString>0.5.14</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Fixes Submit on Return when an editor does not connect on the first try. Yappy now retries the connection without opening the dashboard. A filled paper plane means Return can send. Option-Space still inserts without sending.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.14/yappy-0.5.14.zip" length="5109305" type="application/octet-stream" sparkle:edSignature="1Yl14zx1HppBoKJhyLBhHPKkRyi2POoN3mg71HXvL8oBDKM3I/75IlNcU4TVgFwCXM3Xmw/m3wwb+6KNOZIIBA=="/>
+        </item>
+        <item>
             <title>0.5.13</title>
             <pubDate>Fri, 18 Dec 2026 20:59:01 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[Type into the blank recorder immediately, even with Submit on Return enabled. Typing and backspacing keep submission available. Wait for the filled paper plane before pressing Return to send. Option-Space still inserts without sending.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.12/yappy-0.5.12.zip" length="5110033" type="application/octet-stream" sparkle:edSignature="/X3NtPnZxjKLAGv01jXs01qmxe3IHoKxg9FTfaVJXi43oJXJjd4X5v5gFcTuTF2ffxSFcgLich+UTa4yCLWIAA=="/>
-        </item>
-        <item>
-            <title>0.5.11</title>
-            <pubDate>Fri, 18 Dec 2026 20:35:19 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>27</sparkle:version>
-            <sparkle:shortVersionString>0.5.11</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Click the menu bar dog to show Settings and click again to close it. Press Option-Space and type or speak into yappy. Return inserts the draft into the original app. Switching apps pauses delivery for review.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.11/yappy-0.5.11.zip" length="5103873" type="application/octet-stream" sparkle:edSignature="bTrWSHp+s00MmrEJUEEl+YfkG8AEK7t3JEznVVyf1kt5CyKpdehYU3T39Feml9yE8HRJK3nNpQAXCwI1zoQ9Cg=="/>
         </item>
     </channel>
 </rss>

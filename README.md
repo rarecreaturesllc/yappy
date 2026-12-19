@@ -2,13 +2,13 @@
 
 **Press ⌥ Space, speak, then press Return or ⌥ Space again.** yappy inserts the transcript at your cursor and leaves the clipboard alone. Built in Swift for Apple silicon Macs running macOS 26 or later.
 
-[Download yappy for Mac](https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.13/yappy-0.5.13.dmg) · [Release notes](https://github.com/rarecreaturesllc/yappy/releases) · [Signed update feed](https://raw.githubusercontent.com/rarecreaturesllc/yappy/main/appcast.xml)
+[Download yappy for Mac](https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.14/yappy-0.5.14.dmg) · [Release notes](https://github.com/rarecreaturesllc/yappy/releases) · [Signed update feed](https://raw.githubusercontent.com/rarecreaturesllc/yappy/main/appcast.xml)
 
 <p align="center"><img src="docs/yappy.png" width="555" alt="yappy’s dog mascot and the shortcuts for speaking, inserting and discarding text"></p>
 
 ## Get started
 
-1. [Download the signed, notarized DMG](https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.13/yappy-0.5.13.dmg). Quit yappy if it’s running. Open the DMG, double-click **Install yappy**, then click **Install**. The installer places **yappy.app** in your account’s `~/Library/Input Methods/` folder and opens it. You can eject the disk image.
+1. [Download the signed, notarized DMG](https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.14/yappy-0.5.14.dmg). Quit yappy if it’s running. Open the DMG, double-click **Install yappy**, then click **Install**. The installer places **yappy.app** in your account’s `~/Library/Input Methods/` folder and opens it. You can eject the disk image.
 2. Download Parakeet V3 once. In **Insertion**, choose **Enable input source** and review the macOS prompt. If macOS hasn't discovered yappy yet, sign out and back in, then try again.
 3. Leave your usual keyboard selected. Click a text field in an unsent draft, press **⌥ Space**, allow microphone access on first use, and speak when the waveform appears.
 4. Press **Return**, **keypad Enter**, or **⌥ Space** to insert. **Escape** discards the recording. Click the menu bar dog to open **Settings**. Click it again to close the window. Right-click or Control-click it for **Settings**, **Check for Updates** and **Quit yappy**.
