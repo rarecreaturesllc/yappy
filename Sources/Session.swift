@@ -92,6 +92,7 @@ struct DictationDraft {
   }
   private var stagedEntry: UUID?
   // A failed microphone start must not destroy the only copy of an unsaved retry.
+  private var finishAfterStartup = false
   private var startupRetry: String?
   private var permit: UUID?
   private var finalized: String?
@@ -200,7 +201,11 @@ struct DictationDraft {
   }
 
   func complete() {
-    if phase == .listening { finish() } else if phase == .preparing { cancel() }
+    if phase == .listening {
+      finish()
+    } else if phase == .preparing {
+      if preview.isEmpty { cancel() } else { finishAfterStartup = true }
+    }
   }
 
   func toggle() {
@@ -258,6 +263,7 @@ struct DictationDraft {
 
   func cancel(preservingPress: Bool = false) {
     startupRetry = nil
+    finishAfterStartup = false
     endEditing()
     Insertion.shared.reset()
     generation += 1
@@ -316,6 +322,9 @@ struct DictationDraft {
       return
     }
     guard let token = prepareStart(secure: IsSecureEventInputEnabled()) else { return }
+    // The dashboard has hidden. Keep the original app through recording and decode.
+    Insertion.shared.captureTarget()
+    guard token == generation, phase == .preparing else { return }
     operation = Task {
       do {
         if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
@@ -354,6 +363,11 @@ struct DictationDraft {
         startupRetry = nil
         startedAt = Date()
         phase = .listening
+        if finishAfterStartup {
+          finishAfterStartup = false
+          finish()
+          return
+        }
         warmModel()
         if liveText {
           startPreview(capture)
@@ -393,8 +407,8 @@ struct DictationDraft {
   }
 
   func startFailed(_ error: Error, token: Int) {
-    guard token == generation, phase == .preparing, preview.isEmpty else { return }
-    guard let previous = startupRetry else {
+    guard token == generation, phase == .preparing else { return }
+    guard let previous = preview.isEmpty ? startupRetry : preview else {
       fail(error)
       return
     }
@@ -439,7 +453,7 @@ struct DictationDraft {
   }
 
   func editPreview(_ text: String, replacing range: NSRange? = nil) {
-    guard phase == .listening, text != preview else { return }
+    guard phase == .listening || phase == .preparing, text != preview else { return }
     if draft.edit(text, replacing: range), let current {
       current.continueAfterEdit()
       startPreview(current)
@@ -461,7 +475,6 @@ struct DictationDraft {
     endEditing()
     let reader = self.reader
     let token = generation
-    Insertion.shared.captureTarget()
     phase = .finishing
     if let observer { NotificationCenter.default.removeObserver(observer) }
     observer = nil

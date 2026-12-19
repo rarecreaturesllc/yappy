@@ -108,9 +108,10 @@ struct SourceRegistration {
   override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
     guard Thread.isMainThread, let event, event.type == .keyDown else { return false }
     return MainActor.assumeIsolated {
-      guard ReturnKey.shared.accepts(self),
-        ReturnKey.isPlainReturn(event.keyCode, event.modifierFlags)
-      else { return false }
+      guard ReturnKey.shared.accepts(self) else { return false }
+      guard ReturnKey.isPlainReturn(event.keyCode, event.modifierFlags) else {
+        return ReturnKey.shared.beginTyping(event, from: self)
+      }
       if event.isARepeat { return true }
       return ReturnKey.shared.handle(self, sender: sender)
     }
@@ -648,6 +649,11 @@ struct SourceRegistration {
     try await Task.sleep(for: .milliseconds(24))
     guard select(source, replacing: previousSource, token: token, allowed: ownsPanel) else { return }
     try await Task.sleep(for: .milliseconds(30))
+  }
+
+  var recordingTargetIsCurrent: Bool {
+    guard let target, target != .current else { return false }
+    return valid(target)
   }
 
   private func valid(_ app: NSRunningApplication) -> Bool {

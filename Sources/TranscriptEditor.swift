@@ -1,7 +1,7 @@
+import AVFoundation
 import SwiftUI
 
-// The recorder is a nonactivating panel. Only a click in the words should
-// move keyboard focus, and it should never activate yappy as the target app.
+// Take keyboard focus without activating yappy or changing the destination app.
 @MainActor final class RecorderPanel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
@@ -36,7 +36,31 @@ import SwiftUI
 
 @MainActor final class DictationTextView: NSTextView {
   weak var session: Session?
+  private var focusedForRecording = false
   private var replacedRange: NSRange?
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    requestTypingFocus()
+  }
+
+  func requestTypingFocus() {
+    guard let session, !focusedForRecording, window is RecorderPanel else { return }
+    // Wait for SwiftUI to attach the editor and order the panel. Never reclaim
+    // focus after the user deliberately clicks away from this recording.
+    DispatchQueue.main.async { [weak self, weak session] in
+      guard let self, let session, self.session === session, !self.focusedForRecording,
+        let panel = self.window as? RecorderPanel, panel.isVisible,
+        session.phase == .listening || (session.phase == .preparing &&
+          AVCaptureDevice.authorizationStatus(for: .audio) == .authorized),
+        !session.returnPending, !session.returnArmed, Insertion.shared.recordingTargetIsCurrent
+      else { return }
+      self.focusedForRecording = true
+      panel.makeKey()
+      panel.makeFirstResponder(self)
+    }
+  }
+
   private let edits = UndoManager()
   override var undoManager: UndoManager? { edits }
   override var needsPanelToBecomeKey: Bool { true }
@@ -44,6 +68,7 @@ import SwiftUI
 
   override func mouseDown(with event: NSEvent) {
     guard session?.phase == .listening else { return }
+    focusedForRecording = true
     ReturnKey.shared.stop()
     window?.makeKey()
     window?.makeFirstResponder(self)
@@ -172,6 +197,7 @@ struct TranscriptEditor: NSViewRepresentable {
     if view.textColor != color { view.textColor = color }
     view.insertionPointColor = NSColor(scheme.highlight)
     view.show(text)
+    view.requestTypingFocus()
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context)

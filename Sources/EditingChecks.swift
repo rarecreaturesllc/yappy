@@ -22,6 +22,34 @@ extension App {
     precondition(position.origin(defaults: defaults) == CGPoint(x: -914, y: 796))
   }
 
+  func testRecorderTyping() async throws {
+    let recorder = Session()
+    let panel = RecorderPanel(session: recorder)
+    panel.alphaValue = 0
+    panel.ignoresMouseEvents = true
+    defer { recorder.cancel(); panel.orderOut(nil) }
+    guard let destination = Insertion.shared.captureTarget(),
+      Insertion.shared.recordingTargetIsCurrent else {
+      print("Recorder typing check skipped without a foreground destination")
+      return
+    }
+    recorder.phase = .listening
+    panel.orderFrontRegardless()
+    for _ in 0..<50 {
+      if panel.isKeyWindow, let editor = panel.firstResponder as? DictationTextView {
+        precondition(NSWorkspace.shared.frontmostApplication == destination)
+        editor.insertText("Typed first", replacementRange: editor.selectedRange())
+        precondition(recorder.preview == "Typed first")
+        recorder.endEditing()
+        precondition(!panel.isKeyWindow && NSWorkspace.shared.frontmostApplication == destination)
+        print("Recorder took typing focus and returned it with the original app still frontmost")
+        return
+      }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    throw NSError(domain: "Recorder did not focus the empty transcript", code: 1)
+  }
+
   func testLiveEdits() throws {
     testRecorderPosition()
     for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
@@ -36,6 +64,27 @@ extension App {
     precondition(!ReturnKey.supports("com.apple.Safari.WebApp.Test"))
     precondition(!ReturnKey.supports(Insertion.identifier))
     precondition(ReturnKey.supports("test.editor"))
+    precondition(ReturnKey.printable("A", flags: .shift) == "A")
+    precondition(ReturnKey.printable(" ", flags: []) == " ")
+    precondition(ReturnKey.printable("v", flags: .command) == nil)
+    precondition(ReturnKey.printable("\r", flags: []) == nil)
+    precondition(ReturnKey.printable("↑", flags: .function) == nil)
+    let typed = Session()
+    let token = typed.prepareStart(secure: false)!
+    typed.editPreview("Already typed")
+    typed.complete()
+    precondition(typed.phase == .preparing && typed.hasEdits)
+    typed.startFailed(VoiceError.device, token: token)
+    precondition(typed.preview == "Already typed" && typed.phase == .retry)
+    typed.cancel()
+    typed.phase = .listening
+    let blank = DictationTextView(frame: NSRect(x: 0, y: 0, width: 354, height: 42))
+    blank.session = typed
+    blank.insertText("Café", replacementRange: blank.selectedRange())
+    precondition(typed.preview == "Café" && typed.hasEdits)
+    typed.receivePreview("tomorrow")
+    precondition(typed.preview == "Café tomorrow")
+    typed.cancel()
     var draft = DictationDraft()
     draft.recognize("Meet at five")
     precondition(draft.edit("Meet at "))

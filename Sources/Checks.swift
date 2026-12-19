@@ -146,7 +146,7 @@ extension App {
   }
 
   func testMenu() {
-    // Exercise the second click without activating the app or showing a dashboard.
+    // Simulate focus without activating the app or showing a dashboard.
     let fixture = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 4, height: 4),
       styleMask: .borderless, backing: .buffered, defer: false)
@@ -154,14 +154,21 @@ extension App {
     fixture.alphaValue = 0
     fixture.ignoresMouseEvents = true
     window = fixture
+    let previousPage = navigation.page
     for _ in 0..<2 {
       fixture.orderFrontRegardless()
       precondition(fixture.isVisible && fixture.isOnActiveSpace)
-      toggleDashboard()
+      navigation.page = .home
+      precondition(!dismissFrontSettings(keyWindow: fixture))
+      navigation.page = .settings
+      precondition(!dismissFrontSettings(keyWindow: nil))
+      precondition(fixture.isVisible && dismissFrontSettings(keyWindow: fixture))
       precondition(!fixture.isVisible && window === fixture)
+      precondition(!dismissFrontSettings(keyWindow: fixture))
     }
+    navigation.page = previousPage
     window = nil
-    print("Repeated menu bar window dismissal passed")
+    print("Menu bar clicks dismiss only foreground Settings, including repeated clicks")
     var motion = JawMotion()
     let now = ContinuousClock.now
     precondition(motion.update(level: 0.6, at: now + .milliseconds(70)))
@@ -259,6 +266,7 @@ extension App {
     testGestures()
     testInsertionFeedback()
     try testLiveEdits()
+    try await testRecorderTyping()
     try AudioChecks.run()
     let originalClipboard = NSPasteboard.general.changeCount
     let result = try await Insertion.shared.deliver("Um, I, I said café.")

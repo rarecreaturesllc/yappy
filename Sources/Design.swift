@@ -494,13 +494,13 @@ struct Overlay: View {
   }
 
   private var recording: some View {
-    let showEditor = liveText || session.hasEdits
+    let showEditor = (interactive && !compact) || liveText || session.hasEdits
     let expanded = showEditor || session.keysUnavailable
-    return VStack(spacing: 8) {
+    return VStack(spacing: expanded ? 8 : 0) {
       if top { controls }
-      if expanded {
+      if expanded || interactive {
         VStack(alignment: .leading, spacing: 5) {
-          if showEditor {
+          if showEditor || interactive {
             if interactive {
               TranscriptEditor(session: session, text: session.preview)
                 .frame(maxWidth: .infinity)
@@ -509,7 +509,13 @@ struct Overlay: View {
                     .padding(-3)
                 )
                 .onHover { hovering = $0 }
-                .help("Click to edit while you speak.")
+                .overlay(alignment: .leading) {
+                  if session.preview.isEmpty && showEditor {
+                    Text("Speak or type…").foregroundStyle(scheme.detail)
+                      .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+                  }
+                }
+                .help("Type here while you speak. Return finishes dictation.")
             } else {
               transcript(follow: true)
             }
@@ -521,6 +527,7 @@ struct Overlay: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(top ? .bottom : .top, 6)
+        .frame(height: expanded ? nil : 0).clipped()
       }
       if !top { controls }
     }

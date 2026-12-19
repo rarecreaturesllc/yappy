@@ -47,7 +47,8 @@ import InputBridge
   func start(_ session: Session) {
     let before = revision
     guard self.session == nil, UserDefaults.standard.bool(forKey: Self.setting),
-      session.phase == .listening, Insertion.shared.ready,
+      session.phase == .listening, !session.hasEdits, Insertion.shared.recordingTargetIsCurrent,
+      Insertion.shared.ready,
       !IsSecureEventInputEnabled(), !NSApp.isActive,
       let app = NSWorkspace.shared.frontmostApplication,
       let id = app.bundleIdentifier, Self.supports(id), before == revision, session.phase == .listening
@@ -168,10 +169,32 @@ import InputBridge
       && UserDefaults.standard.bool(forKey: Self.setting)
   }
 
+  static func printable(_ text: String?, flags: NSEvent.ModifierFlags) -> String? {
+    guard flags.intersection([.control, .command, .function]).isEmpty,
+      let text, !text.isEmpty, text.rangeOfCharacter(from: .controlCharacters) == nil
+    else { return nil }
+    return text
+  }
+
+  // Only the opt-in Submit on Return connection keeps the destination key.
+  // Commit the first printable input here, then hand typing to NSTextView.
+  func beginTyping(_ event: NSEvent, from candidate: YapController) -> Bool {
+    guard !handling, let session, session.phase == .listening, let app = target,
+      valid(app), Insertion.shared.recordingTargetIsCurrent, accepts(candidate),
+      let text = Self.printable(event.characters, flags: event.modifierFlags)
+    else { return false }
+    let token = revision
+    session.returnArmed = false
+    session.editPreview(session.preview + text)
+    // Changing input sources inside the client's event callback can reenter IMK.
+    DispatchQueue.main.async { self.stop(ifCurrent: token) }
+    return true
+  }
+
   // true consumes Return. false lets the editor perform its native Return
   // action, synchronously after the verified insertion, exactly once.
   func handle(_ candidate: YapController, sender: Any?) -> Bool {
-    guard accepts(candidate), !handling, let session, session.phase == .listening,
+    guard accepts(candidate), !handling, let session, session.phase == .listening, session.returnArmed,
       let app = target, let id = app.bundleIdentifier
     else { return true }
     let token = revision

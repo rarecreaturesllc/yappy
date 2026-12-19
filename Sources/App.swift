@@ -278,19 +278,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     guard let event = NSApp.currentEvent,
       Self.showsMenu(event.type, modifiers: event.modifierFlags)
     else {
-      toggleDashboard()
+      if !dismissFrontSettings(keyWindow: NSApp.isActive ? NSApp.keyWindow : nil) { settings() }
       return
     }
     let menu = statusMenu(canCheck: updates.updater.canCheckForUpdates)
     NSMenu.popUpContextMenu(menu, with: event, for: button)
   }
 
-  func toggleDashboard() {
-    if let window, window.isVisible, window.isOnActiveSpace, !window.isMiniaturized {
-      window.close()
-    } else {
-      settings()
-    }
+  func dismissFrontSettings(keyWindow: NSWindow?) -> Bool {
+    // isVisible stays true even when another app completely covers the dashboard.
+    guard let window, window === keyWindow, navigation.page == .settings,
+      window.isVisible, window.isOnActiveSpace, !window.isMiniaturized
+    else { return false }
+    window.close()
+    return true
   }
 
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -394,12 +395,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
           rootView: Dashboard(
             session: session, history: history, navigation: navigation, updates: updates)))
       window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+      window.collectionBehavior.insert(.moveToActiveSpace)
       window.titlebarAppearsTransparent = true
       window.titleVisibility = .hidden
       window.title = "yappy"
       window.isReleasedWhenClosed = false
       window.center()
     }
+    if NSApp.isHidden { NSApp.unhide(nil) }
     NSApp.activate(ignoringOtherApps: true)
     if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
