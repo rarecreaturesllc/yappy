@@ -51,12 +51,17 @@ enum AudioChecks {
     let expected = DictationAudio.rate * 5
     var (read, written, block) = (0, 0, 0)
     var error: Float = 0
+    var spare: AVAudioPCMBuffer?
     while read < inputCount {
       let count = min(blocks[block % blocks.count], inputCount - read)
       input.frameLength = UInt32(count)
       let ramp = input.floatChannelData![0]
       for i in 0..<count { ramp[i] = Float(read + i) / Float(inputCount) }
-      let output = try converter.convert(input)
+      let output = try converter.convert(input, reusing: spare)
+      if let spare, blocks.count == 1 {
+        try check(output === spare, "Fixed-size capture allocated another output buffer")
+      }
+      spare = output
       let result = output.floatChannelData![0]
       for i in 0..<Int(output.frameLength) {
         error = max(error, abs(result[i] - Float(written + i) / Float(expected)))
@@ -78,6 +83,10 @@ enum AudioChecks {
       input.floatChannelData![0][i] = 0
       input.floatChannelData![1][i] = 0.5 * sin(Float(i) * 0.1)
     }
+    let converter = try Resampler(source, Capture.format)
+    let queued = try converter.convert(input)
+    let next = try converter.convert(input)
+    try check(queued !== next, "Preview buffers shared mutable storage")
     let capture = Capture(preview: false)
     let level = try capture.append(input)
     capture.stop()

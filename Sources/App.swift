@@ -18,6 +18,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       }
       exit(0)
     }
+    if CommandLine.arguments.dropFirst() == ["--check-audio"] {
+      do { try AudioChecks.run() } catch {
+        print(error)
+        exit(1)
+      }
+      exit(0)
+    }
     let app = NSApplication.shared
     let delegate = App()
     app.delegate = delegate
