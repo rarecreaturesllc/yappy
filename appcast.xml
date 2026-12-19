@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.11</title>
+            <pubDate>Fri, 18 Dec 2026 20:35:19 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>27</sparkle:version>
+            <sparkle:shortVersionString>0.5.11</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Click the menu bar dog to show Settings and click again to close it. Press Option-Space and type or speak into yappy. Return inserts the draft into the original app. Switching apps pauses delivery for review.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.11/yappy-0.5.11.zip" length="5103873" type="application/octet-stream" sparkle:edSignature="bTrWSHp+s00MmrEJUEEl+YfkG8AEK7t3JEznVVyf1kt5CyKpdehYU3T39Feml9yE8HRJK3nNpQAXCwI1zoQ9Cg=="/>
+        </item>
+        <item>
             <title>0.5.10</title>
             <pubDate>Fri, 18 Dec 2026 20:28:01 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,20 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[Adds Uninstall yappy to the disk image and the app bundle. It disables the keyboard input source, turns off Open at Login and moves yappy to the Trash after confirmation. Settings, dictation history and the downloaded model stay on your Mac. The menu bar is unchanged.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.8/yappy-0.5.8.zip" length="4934789" type="application/octet-stream" sparkle:edSignature="ljZu3/MLCiX+7614ljQP34CCdTXQC0yd75Lvoj2YdYmt9/HGcrGSO9sxXB/37v1MPIGYnMAo7LclffmdCLydBA=="/>
-        </item>
-        <item>
-            <title>0.5.7</title>
-            <pubDate>Thu, 17 Dec 2026 12:22:08 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>23</sparkle:version>
-            <sparkle:shortVersionString>0.5.7</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Yappy connects more reliably to Safari’s address bar and keeps Safari in front during automatic retries. If a field won’t connect, choose Copy and paste with ⌘V.
-
-Setup hides the macOS Input menu for all keyboards once Yappy is enabled. You can turn it back on in Keyboard settings. The dog stays in your menu bar.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.7/yappy-0.5.7.zip" length="4338251" type="application/octet-stream" sparkle:edSignature="zAs5Drzpvhw/8vxGTFBUfbu1VbeFQGUuXm+EWRrh24aAoVfD4FWsDyPO4v7zNAqwVGOTZYLoAueslqBevK1KDQ=="/>
         </item>
     </channel>
 </rss>
