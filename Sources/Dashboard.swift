@@ -264,7 +264,7 @@ private struct Preferences: View {
       Text(
         session.shortcutIssue
           ?? (submitOnReturn
-            ? "Return sends when the paper plane appears."
+            ? "A filled plane means Return can send."
             : mode.hint)
       )
       .foregroundStyle(session.shortcutIssue == nil ? scheme.detail : scheme.critical)

@@ -23,16 +23,31 @@ extension App {
   }
 
   func testRecorderTyping() async throws {
+    try await checkRecorderFocus(typing: true)
+    try await checkRecorderFocus(typing: false)
+  }
+
+  private func checkRecorderFocus(typing: Bool) async throws {
     let recorder = Session()
     let panel = RecorderPanel(session: recorder)
+    var connections = 0
+    panel.inputReady = { true }
+    panel.connectReturn = { session in
+      precondition(session.returnPending && !NSApp.isActive && !panel.isKeyWindow && panel.isVisible)
+      precondition(Insertion.shared.recordingTargetIsCurrent)
+      connections += 1
+      session.returnPending = false
+      session.returnArmed = true
+    }
     panel.alphaValue = 0
     panel.ignoresMouseEvents = true
-    defer { recorder.cancel(); panel.orderOut(nil) }
+    defer { panel.connectReturn = { _ in }; recorder.cancel(); panel.orderOut(nil) }
     guard let destination = Insertion.shared.captureTarget(),
       Insertion.shared.recordingTargetIsCurrent else {
       print("Recorder typing check skipped without a foreground destination")
       return
     }
+    let eligible = ReturnKey.canPrepare
     precondition(!recorder.hasDraftForReturn)
     recorder.phase = .preparing
     panel.orderFrontRegardless()
@@ -40,17 +55,31 @@ extension App {
     for _ in 0..<50 {
       if panel.isKeyWindow, let editor = panel.firstResponder as? DictationTextView {
         precondition(NSWorkspace.shared.frontmostApplication == destination)
-        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-          timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "t",
-          charactersIgnoringModifiers: "t", isARepeat: false, keyCode: UInt16(kVK_ANSI_T))
-        else { fatalError("Could not construct local editor event") }
-        panel.sendEvent(event)
-        precondition(recorder.preview == "t" && recorder.hasDraftForReturn)
-        editor.selectAll(nil)
-        editor.insertText("Typed first", replacementRange: editor.selectedRange())
-        precondition(recorder.preview == "Typed first")
+        if typing {
+          guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "t",
+            charactersIgnoringModifiers: "t", isARepeat: false, keyCode: UInt16(kVK_ANSI_T))
+          else { fatalError("Could not construct local editor event") }
+          panel.sendEvent(event)
+          precondition(recorder.preview == "t" && recorder.hasDraftForReturn)
+          editor.selectAll(nil)
+          editor.insertText("Typed first", replacementRange: editor.selectedRange())
+          precondition(recorder.preview == "Typed first")
+        } else {
+          recorder.receivePreview("Spoken before typing")
+        }
+        if eligible {
+          for _ in 0..<60 where !recorder.returnArmed { try await Task.sleep(for: .milliseconds(10)) }
+          guard connections == 1, recorder.returnArmed else {
+            throw NSError(domain: "Missing Return connection after first draft", code: 2)
+          }
+          print("Return handoff kept the recorder visible and released keyboard focus")
+        }
         recorder.endEditing()
-        precondition(!panel.isKeyWindow && NSWorkspace.shared.frontmostApplication == destination)
+        recorder.phase = .finishing
+        try await Task.sleep(for: .milliseconds(35))
+        precondition(panel.isVisible && !panel.isKeyWindow && NSWorkspace.shared.frontmostApplication == destination)
+        precondition(editor.window === panel)
         print("Recorder took typing focus and returned it with the original app still frontmost")
         return
       }

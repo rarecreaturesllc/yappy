@@ -6,12 +6,16 @@ import SwiftUI
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
+  var inputReady: () -> Bool = { Insertion.shared.ready }
+  var connectReturn: (Session) -> Void = { ReturnKey.shared.start($0) }
+
   init(session: Session) {
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: 414, height: 174),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     becomesKeyOnlyIfNeeded = true
     isReleasedWhenClosed = false
+    animationBehavior = .none
     // The rounded recorder draws its own shadow inside the transparent panel.
     hasShadow = false
     isOpaque = false
@@ -29,7 +33,9 @@ import SwiftUI
       editor.commitMarkedText()
     }
     makeFirstResponder(nil)
-    if isKeyWindow { orderOut(nil) }
+    // Release the nonactivating panel's keyboard focus in place. Ordering
+    // it out here made the next phase show the same window all over again.
+    if isKeyWindow { NSApp.deactivate() }
     Insertion.shared.invalidateConnection()
   }
 }
@@ -82,14 +88,14 @@ import SwiftUI
       guard !self.attemptedReturn, session.phase == .listening, session.hasDraftForReturn,
         let panel = self.window as? RecorderPanel, panel.isKeyWindow, panel.firstResponder === self,
         !self.hasMarkedText(), self.selectedRange() == NSRange(location: self.string.utf16.count, length: 0),
-        Insertion.shared.recordingTargetIsCurrent, ReturnKey.canPrepare, Insertion.shared.ready
+        Insertion.shared.recordingTargetIsCurrent, ReturnKey.canPrepare, panel.inputReady()
       else { return }
       self.attemptedReturn = true
       self.focusedForRecording = false
       session.returnPending = true
       session.endEditing()
-      panel.orderFrontRegardless()
-      ReturnKey.shared.start(session)
+      guard self.session === session, session.phase == .listening, session.returnPending else { return }
+      panel.connectReturn(session)
       self.requestTypingFocus()
     }
   }

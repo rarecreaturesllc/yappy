@@ -117,6 +117,9 @@ extension App {
     startup.returnPending = false
     startup.phase = .listening
     startup.returnArmed = true
+    startup.preview = "And when I press Enter the recorder stays in place."
+    save(Overlay(session: startup, interactive: false).environment(\.colorScheme, .dark), ".build/armed-dark.png")
+    startup.preview = ""
     save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/send-light.png")
     startup.returnArmed = false
     save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/listening-light.png")

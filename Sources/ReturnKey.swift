@@ -35,11 +35,13 @@ import InputBridge
       && flags.intersection([.shift, .control, .option, .command]).isEmpty
   }
 
-  // Decide which controls to draw on the first frame. Only a verified
-  // connection below can actually release the insert-only Return shortcut.
+  // A key nonactivating panel can make NSApp.isActive true even while the
+  // destination is frontmost. Require full deactivation in start(), after
+  // the recorder has yielded the keyboard, not during this preflight.
   static var canPrepare: Bool {
     guard UserDefaults.standard.bool(forKey: setting), !IsSecureEventInputEnabled(),
-      !NSApp.isActive, let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+      !NSApp.isActive || NSApp.keyWindow is RecorderPanel,
+      let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     else { return false }
     return supports(id)
   }

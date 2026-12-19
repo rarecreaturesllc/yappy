@@ -309,7 +309,7 @@ struct Home: View {
     VStack(alignment: .leading, spacing: 0) {
       Text(
         submitOnReturn
-          ? "Return can send when the paper plane appears."
+          ? "A filled paper plane means Return can send."
           : "Click a text field, then use these shortcuts."
       )
       .font(.system(size: 14, weight: .medium)).foregroundStyle(scheme.detail)
@@ -443,6 +443,7 @@ private struct RecorderBrand: View {
 struct Overlay: View {
   @Environment(\.colorScheme) private var scheme
   @AppStorage("compact") private var compact = false
+  @AppStorage(ReturnKey.setting) private var submitOnReturn = false
   @AppStorage("top") private var top = false
   @ObservedObject var session: Session
 
@@ -454,29 +455,12 @@ struct Overlay: View {
   var body: some View {
     Group {
       switch session.phase {
-      case .preparing, .listening: recording
+      case .preparing, .listening, .finishing: recording
       case .retry: retry
       case .error: error
       case .ready, .loading:
         // The panel stays hosted between dictations. Keep it idle while hidden.
         Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-      case .finishing:
-        VStack(spacing: 8) {
-          if liveText && !top { transcript(follow: true).padding(.horizontal, 10).padding(.top, 6) }
-          HStack(spacing: 9) {
-            dismiss("Cancel")
-            RecorderBrand().overlay { if interactive { RecorderHandle() } }
-            Spacer(minLength: 0)
-            Text(session.queued ? "Next dictation queued" : "Finishing…")
-            Image(systemName: "circle.dotted")
-              .font(.system(size: 17, weight: .bold)).foregroundStyle(scheme.accent)
-              .symbolEffect(.rotate, options: .repeating)
-              .frame(width: 32, height: 32).accessibilityHidden(true)
-          }
-          if liveText && top {
-            transcript(follow: true).padding(.horizontal, 10).padding(.bottom, 6)
-          }
-        }.padding(8).frame(width: liveText || session.queued ? 390 : 326)
       }
     }
     .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -503,6 +487,7 @@ struct Overlay: View {
           if showEditor || interactive {
             if interactive {
               TranscriptEditor(session: session, text: session.preview)
+                .allowsHitTesting(session.phase != .finishing)
                 .frame(maxWidth: .infinity)
                 .background(
                   RoundedRectangle(cornerRadius: 7).fill(hovering ? scheme.wash : .clear)
@@ -536,36 +521,43 @@ struct Overlay: View {
 
   private var controls: some View {
     let listening = session.phase == .listening
+    let finishing = session.phase == .finishing
     return HStack(spacing: 9) {
       dismiss(listening ? "Discard recording" : "Cancel")
       RecorderBrand().overlay { if interactive { RecorderHandle() } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(listening ? "yappy" : "yappy, waiting for microphone")
-      Waveform(meter: session.meter).overlay { if interactive { RecorderHandle() } }
-      if session.returnPending || session.returnArmed {
+        .accessibilityLabel(listening || finishing ? "yappy" : "yappy, waiting for microphone")
+      if finishing && session.queued {
+        Text("Next queued").frame(maxWidth: .infinity)
+      } else {
+        Waveform(meter: session.meter).overlay { if interactive { RecorderHandle() } }
+      }
+      if submitOnReturn || session.returnPending || session.returnArmed {
         Image(systemName: session.returnArmed ? "paperplane.fill" : "paperplane")
           .font(.system(size: 16, weight: .semibold))
           .frame(width: 20, height: 24).fixedSize().foregroundStyle(scheme.highlight)
           .contentTransition(.identity)
-          .accessibilityLabel(session.returnArmed ? "Submit on Return" : "Connecting for Return")
+          .accessibilityLabel(session.returnArmed ? "Submit on Return" :
+            (session.returnPending ? "Connecting for Return" : "Return only inserts"))
           .help(
             session.returnArmed
               ? "Return also performs the field’s normal action. The checkmark only inserts."
               : "Return only inserts until the plane fills in.")
       }
       HStack(spacing: 5) {
-        Circle().fill(listening ? scheme.critical : scheme.detail.opacity(0.5))
+        Circle().fill(listening || finishing ? scheme.critical : scheme.detail.opacity(0.5))
           .frame(width: 7, height: 7)
-        Elapsed(start: listening ? session.startedAt : nil)
+        Elapsed(start: listening || finishing ? session.startedAt : nil)
       }.fixedSize().accessibilityElement(children: .combine).accessibilityHidden(!listening)
       Button {
         if session.phase == .listening { session.complete() }
       } label: {
-        Image(systemName: "checkmark")
+        Image(systemName: finishing ? "circle.dotted" : "checkmark")
+          .symbolEffect(.rotate, options: .repeating, isActive: finishing)
           .font(.system(size: 15, weight: .bold)).foregroundStyle(scheme.onAccent)
           .frame(width: 32, height: 32).background(scheme.accent, in: Circle())
           .contentShape(Circle())
-      }.help("Finish and insert").accessibilityLabel("Finish and insert")
+      }.help(finishing ? "Finishing…" : "Finish and insert").accessibilityLabel(finishing ? "Finishing…" : "Finish and insert")
         .buttonStyle(RecorderFinishStyle()).disabled(!listening).fixedSize()
     }
   }
