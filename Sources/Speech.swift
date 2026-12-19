@@ -118,12 +118,22 @@ final class Resampler {
     if source.channelCount > 1 && destination.channelCount == 1 { c.downmix = true }
   }
 
-  func convert(_ input: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
+  // Reuse only when the consumer finishes synchronously. Live speech queues
+  // its buffers and must always receive independently owned samples.
+  func convert(_ input: AVAudioPCMBuffer, reusing spare: AVAudioPCMBuffer? = nil) throws -> AVAudioPCMBuffer {
     guard input.format == converter.inputFormat else { throw VoiceError.audio }
     let format = converter.outputFormat
     let count = ceil(Double(input.frameLength) * format.sampleRate / input.format.sampleRate)
-    guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count) + 32)
-    else { throw VoiceError.audio }
+    let capacity = UInt32(count) + 32
+    let output: AVAudioPCMBuffer
+    if let spare, spare !== input, spare.frameCapacity == capacity, spare.format == format {
+      output = spare
+      output.frameLength = 0
+    } else {
+      guard let fresh = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity)
+      else { throw VoiceError.audio }
+      output = fresh
+    }
     var cursor: AVAudioFrameCount = 0
     var error: NSError?
     let status = converter.convert(to: output, error: &error) { requested, flag in
@@ -309,6 +319,7 @@ final class Capture {
   private(set) var pipe = Capture.makePipe()
   private let preview: Bool
   private var converter: Resampler?
+  private var spare: AVAudioPCMBuffer?
   private var tapped = false
   private var stopped = false
   private var samples = [Float]()
@@ -391,7 +402,8 @@ final class Capture {
         // delivered buffer. Bind once to the actual stream, then keep its state.
         if converter == nil { converter = try Resampler(input.format, Self.format) }
         guard let converter else { throw VoiceError.audio }
-        let buffer = try converter.convert(input)
+        let buffer = try converter.convert(input, reusing: spare)
+        if !preview { spare = buffer }
         guard buffer.frameLength > 0 else { return 0 }
         guard let channel = buffer.floatChannelData?[0] else { throw VoiceError.audio }
         var rms: Float = 0

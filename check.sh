@@ -8,6 +8,7 @@ run_checks() {
 }
 if [[ "${1:-}" == "--ci" ]]; then
     swift build --disable-automatic-resolution
+    "$(swift build --show-bin-path)/yappy" --check-audio
     run_checks
     exit 0
 fi
