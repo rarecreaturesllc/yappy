@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.15</title>
+            <pubDate>Fri, 18 Dec 2026 21:25:08 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>31</sparkle:version>
+            <sparkle:shortVersionString>0.5.15</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Fixes a focus change that could split a word between yappy and the destination. Yappy waits for a short pause after typing before connecting. Press Return when the paper plane fills to insert and send.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.15/yappy-0.5.15.zip" length="5111667" type="application/octet-stream" sparkle:edSignature="yfokam7Pmj5QQWO085Yiu42c9ZvHj0XMEeVdik3j71ZVo218Ghg21HU9QszHOuu1H7Iy2WPr1EwoEvbC7EeYDw=="/>
+        </item>
+        <item>
             <title>0.5.14</title>
             <pubDate>Fri, 18 Dec 2026 21:17:49 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[Restores the paper plane when Submit on Return is enabled and keeps the recorder steady when you finish. An outline means Return only inserts. A filled plane means Return can send.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.13/yappy-0.5.13.zip" length="5106897" type="application/octet-stream" sparkle:edSignature="K2MpJG/23IwqPA6rZkGMxt7O2cS07xKeGQA5v0bVVYy534GvVvH5HfW5qbdo+Cpyz6wyxUz6n3l2CXpg9i4xAw=="/>
-        </item>
-        <item>
-            <title>0.5.12</title>
-            <pubDate>Fri, 18 Dec 2026 20:48:15 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>28</sparkle:version>
-            <sparkle:shortVersionString>0.5.12</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Type into the blank recorder immediately, even with Submit on Return enabled. Typing and backspacing keep submission available. Wait for the filled paper plane before pressing Return to send. Option-Space still inserts without sending.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.12/yappy-0.5.12.zip" length="5110033" type="application/octet-stream" sparkle:edSignature="/X3NtPnZxjKLAGv01jXs01qmxe3IHoKxg9FTfaVJXi43oJXJjd4X5v5gFcTuTF2ffxSFcgLich+UTa4yCLWIAA=="/>
         </item>
     </channel>
 </rss>
