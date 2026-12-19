@@ -56,12 +56,19 @@ extension App {
       if panel.isKeyWindow, let editor = panel.firstResponder as? DictationTextView {
         precondition(NSWorkspace.shared.frontmostApplication == destination)
         if typing {
-          guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-            timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "t",
-            charactersIgnoringModifiers: "t", isARepeat: false, keyCode: UInt16(kVK_ANSI_T))
-          else { fatalError("Could not construct local editor event") }
-          panel.sendEvent(event)
-          precondition(recorder.preview == "t" && recorder.hasDraftForReturn)
+          var expected = ""
+          for (letter, code) in [("t", kVK_ANSI_T), ("e", kVK_ANSI_E), ("s", kVK_ANSI_S), ("t", kVK_ANSI_T)] {
+            precondition(panel.isKeyWindow && panel.firstResponder === editor && connections == 0)
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+              timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: letter,
+              charactersIgnoringModifiers: letter, isARepeat: false, keyCode: UInt16(code))
+            else { fatalError("Could not construct local editor event") }
+            panel.sendEvent(event)
+            expected += letter
+            precondition(recorder.preview == expected && recorder.hasDraftForReturn)
+            try await Task.sleep(for: .milliseconds(180))
+          }
+          precondition(panel.isKeyWindow && recorder.preview == "test" && connections == 0)
           editor.selectAll(nil)
           editor.insertText("Typed first", replacementRange: editor.selectedRange())
           precondition(recorder.preview == "Typed first")
@@ -69,7 +76,7 @@ extension App {
           recorder.receivePreview("Spoken before typing")
         }
         if eligible {
-          for _ in 0..<60 where !recorder.returnArmed { try await Task.sleep(for: .milliseconds(10)) }
+          for _ in 0..<110 where !recorder.returnArmed { try await Task.sleep(for: .milliseconds(10)) }
           guard connections == 1, recorder.returnArmed else {
             throw NSError(domain: "Missing Return connection after first draft", code: 2)
           }

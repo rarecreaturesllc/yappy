@@ -78,11 +78,10 @@ import SwiftUI
   private func prepareReturnIfNeeded(_ session: Session) {
     guard session.phase == .listening, !attemptedReturn, !session.returnPending,
       !session.returnArmed, session.hasDraftForReturn, ReturnKey.canPrepare else { return }
-    if handoff != nil && !session.hasEdits { return }
-    handoff?.cancel()
+    guard handoff == nil else { return }
     handoff = Task { @MainActor [weak self, weak session] in
       // Never move the keyboard in the middle of a typing burst.
-      if session?.hasEdits == true { try? await Task.sleep(for: .milliseconds(85)) }
+      if session?.hasEdits == true { try? await Task.sleep(for: .milliseconds(500)) }
       guard !Task.isCancelled, let self, let session, self.session === session else { return }
       self.handoff = nil
       guard !self.attemptedReturn, session.phase == .listening, session.hasDraftForReturn,
@@ -120,6 +119,10 @@ import SwiftUI
   {
     guard super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
     else { return false }
+    // Invalidate before AppKit changes the text. SwiftUI can coalesce edits,
+    // and unrelated preview updates must not restart the idle timer.
+    handoff?.cancel()
+    handoff = nil
     replacedRange = affectedCharRange
     return true
   }
@@ -128,7 +131,10 @@ import SwiftUI
     let range = replacedRange
     replacedRange = nil
     super.didChangeText()
-    if !hasMarkedText() { session?.editPreview(string, replacing: range) }
+    if !hasMarkedText(), let session {
+      session.editPreview(string, replacing: range)
+      prepareReturnIfNeeded(session)
+    }
   }
 
   func commitMarkedText() {

@@ -211,7 +211,16 @@ import InputBridge
   // remains available to the verified editor. A click opts into local editing.
   func type(_ event: NSEvent, from candidate: YapController) -> Bool {
     guard !handling, let session, let app = target, valid(app),
-      Insertion.shared.recordingTargetIsCurrent, accepts(candidate) else { return false }
+      Insertion.shared.recordingTargetIsCurrent else { return false }
+    // A keystroke can activate the input client before the next connection
+    // probe. Route it to the draft without granting submission permission.
+    if !accepts(candidate) {
+      let token = revision
+      guard awaitingClient, let id = app.bundleIdentifier, let observed = candidate.publication,
+        candidate.acceptsReturn(in: id), valid(app), Insertion.shared.recordingTargetIsCurrent,
+        revision == token, candidate.owns(observed), awaitingClient || accepts(candidate)
+      else { return false }
+    }
     return Self.edit(session, key: event.keyCode, characters: event.characters, flags: event.modifierFlags)
   }
 
