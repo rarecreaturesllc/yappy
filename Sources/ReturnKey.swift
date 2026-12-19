@@ -49,7 +49,7 @@ import InputBridge
   func start(_ session: Session) {
     let before = revision
     guard self.session == nil, UserDefaults.standard.bool(forKey: Self.setting),
-      session.phase == .listening, session.hasDraftForReturn, Insertion.shared.recordingTargetIsCurrent,
+      session.phase == .listening, Insertion.shared.recordingTargetIsCurrent,
       Insertion.shared.ready,
       !IsSecureEventInputEnabled(), !NSApp.isActive,
       let app = NSWorkspace.shared.frontmostApplication,

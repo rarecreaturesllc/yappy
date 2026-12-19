@@ -23,15 +23,17 @@ extension App {
   }
 
   func testRecorderTyping() async throws {
+    try await checkRecorderFocus(typing: true, early: true)
     try await checkRecorderFocus(typing: true)
     try await checkRecorderFocus(typing: false)
   }
 
-  private func checkRecorderFocus(typing: Bool) async throws {
+  private func checkRecorderFocus(typing: Bool, early: Bool = false) async throws {
     let recorder = Session()
     let panel = RecorderPanel(session: recorder)
     var connections = 0
-    panel.inputReady = { true }
+    // Exercise the local fallback when the blank field cannot connect.
+    panel.inputReady = { early || recorder.hasDraftForReturn }
     panel.connectReturn = { session in
       precondition(session.returnPending && !NSApp.isActive && !panel.isKeyWindow && panel.isVisible)
       precondition(Insertion.shared.recordingTargetIsCurrent)
@@ -52,6 +54,16 @@ extension App {
     recorder.phase = .preparing
     panel.orderFrontRegardless()
     recorder.phase = .listening
+    if early && eligible {
+      for _ in 0..<50 where !recorder.returnArmed { try await Task.sleep(for: .milliseconds(10)) }
+      precondition(connections == 1 && recorder.returnArmed && !recorder.hasDraftForReturn)
+      for key in "test" {
+        precondition(ReturnKey.edit(recorder, key: 0, characters: String(key), flags: []))
+      }
+      precondition(recorder.preview == "test" && !panel.isKeyWindow && recorder.returnArmed)
+      print("Connected before typing and retained all four letters")
+      return
+    }
     for _ in 0..<50 {
       if panel.isKeyWindow, let editor = panel.firstResponder as? DictationTextView {
         precondition(NSWorkspace.shared.frontmostApplication == destination)

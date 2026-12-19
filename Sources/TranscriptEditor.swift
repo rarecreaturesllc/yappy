@@ -44,6 +44,7 @@ import SwiftUI
   weak var session: Session?
   private var focusedForRecording = false
   private var attemptedReturn = false
+  private var triedEarlyConnection = false
   private var handoff: Task<Void, Never>?
   private var replacedRange: NSRange?
 
@@ -67,15 +68,43 @@ import SwiftUI
           AVCaptureDevice.authorizationStatus(for: .audio) == .authorized),
         !session.returnPending, !session.returnArmed, Insertion.shared.recordingTargetIsCurrent
       else { return }
+      if self.connectBeforeTyping(session, in: panel) { return }
       panel.makeKey()
       self.focusedForRecording = panel.makeFirstResponder(self) && panel.isKeyWindow
       if self.focusedForRecording { self.prepareReturnIfNeeded(session) }
     }
   }
 
-  // The blank editor always owns the first keystroke. A physical Return can
-  // reach the destination only after its input method has keyboard focus.
+  // Keep an eligible destination key from the start. Its input client can
+  // then route letters to the draft and handle Return immediately after them.
+  private func connectBeforeTyping(_ session: Session, in panel: RecorderPanel) -> Bool {
+    guard !triedEarlyConnection, !attemptedReturn, session.phase == .listening,
+      !session.returnPending, !session.returnArmed, !session.hasEdits, string.isEmpty,
+      !hasMarkedText(), ReturnKey.canPrepare, panel.inputReady(),
+      Insertion.shared.recordingTargetIsCurrent else { return false }
+    triedEarlyConnection = true
+    focusedForRecording = false
+    session.returnPending = true
+    session.endEditing()
+    if session.returnPending && session.phase == .listening { panel.connectReturn(session) }
+    return session.returnPending || session.returnArmed
+  }
+
+  // If the blank field could not connect, keep the local editor through a
+  // typing burst and retry once there is a draft.
   private func prepareReturnIfNeeded(_ session: Session) {
+    if session.phase == .listening, !triedEarlyConnection, !session.hasDraftForReturn {
+      // Leave SwiftUI's update pass before publishing the connection state.
+      DispatchQueue.main.async { [weak self, weak session] in
+        guard let self, let session, self.session === session,
+          let panel = self.window as? RecorderPanel, panel.isKeyWindow, panel.firstResponder === self
+        else { return }
+        if !self.connectBeforeTyping(session, in: panel), !self.focusedForRecording {
+          self.requestTypingFocus()
+        }
+      }
+      return
+    }
     guard session.phase == .listening, !attemptedReturn, !session.returnPending,
       !session.returnArmed, session.hasDraftForReturn, ReturnKey.canPrepare else { return }
     guard handoff == nil else { return }
@@ -107,6 +136,7 @@ import SwiftUI
   override func mouseDown(with event: NSEvent) {
     guard session?.phase == .listening else { return }
     handoff?.cancel()
+    triedEarlyConnection = true
     if !string.isEmpty { attemptedReturn = true }
     focusedForRecording = true
     ReturnKey.shared.stop()
