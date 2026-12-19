@@ -84,10 +84,14 @@ import InputBridge
     }
     connection = Task { [weak self] in
       // Never call the remote client during its activation callback.
-      for delay in [0, 20, 30, 60, 120, 240, 360] {
+      var recovering = false
+      let directProbes = [0, 20]
+      let delays = directProbes + [10, 15, 25, 50, 100, 200, 360]
+      for (index, delay) in delays.enumerated() {
         if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
         guard !Task.isCancelled, let self, self.revision == token else { return }
-        guard self.valid(app) else {
+        if recovering && NSApp.isActive { continue }
+        guard self.valid(app), Insertion.shared.recordingTargetIsCurrent else {
           self.stop(ifCurrent: token)
           return
         }
@@ -100,6 +104,12 @@ import InputBridge
           session.returnArmed = true
           self.changed()
           return
+        }
+        // Give a slow first activation a single focus handoff without writing
+        // anything. Only a later verified probe can arm submission.
+        if index == directProbes.count - 1, self.revision == token, !Task.isCancelled, self.valid(app) {
+          recovering = true
+          try? await Insertion.shared.connectForReturn(to: app)
         }
       }
       self?.stop(ifCurrent: token)

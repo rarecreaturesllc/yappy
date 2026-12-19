@@ -169,6 +169,13 @@ extension App {
       precondition(!fixture.isVisible && window === fixture)
       precondition(!dismissFrontSettings(keyWindow: fixture))
     }
+    let previousPhase = session.phase
+    for phase in [Phase.preparing, .listening, .finishing] {
+      session.phase = phase
+      precondition(!applicationShouldHandleReopen(NSApp, hasVisibleWindows: true))
+      precondition(!fixture.isVisible)
+    }
+    session.phase = previousPhase
     navigation.page = previousPage
     window = nil
     print("Menu bar clicks dismiss only foreground Settings, including repeated clicks")

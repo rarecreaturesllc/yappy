@@ -407,7 +407,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    if session.phase != .finishing { open(window == nil ? .home : navigation.page) }
+    // The input connection can trigger a delayed reopen after focus returns.
+    // Opening the dashboard then would take the destination away again.
+    if !session.busy {
+      open(window == nil ? .home : navigation.page)
+    }
     return false
   }
 }

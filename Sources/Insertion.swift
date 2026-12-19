@@ -163,10 +163,10 @@ struct SourceRegistration {
   }
 
   private func activated(_ app: NSRunningApplication) {
+    if reconnecting && app == .current { return }
     ReturnKey.shared.switched(to: app)
     if app != lastRecipient { invalidateConnection() }
     guard let target, app != target else { return }
-    if reconnecting && app == .current { return }
     interrupted = true
     if preparation != nil { endPreparation() }
   }
@@ -599,6 +599,15 @@ struct SourceRegistration {
     guard valid(target), Self.selected else { return blocked(target) }
     return .disconnected(
       name: target.localizedName, launch: target.launchDate, installation: registration.created)
+  }
+
+  // Selecting an input source alone may leave a cold editor disconnected
+  // until its first key. Wake the same client before releasing the Return hotkey.
+  func connectForReturn(to app: NSRunningApplication) async throws {
+    let token = ticket
+    guard target == app, valid(app), !reconnecting, Self.selected,
+      let source = Self.source(), token == ticket else { return }
+    try await reconnect(source, previousSource: nil, app: app, token: token, refresh: false)
   }
 
   // An editor may wait for keyboard focus to return before connecting.
