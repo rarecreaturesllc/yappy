@@ -37,6 +37,8 @@ import SwiftUI
 @MainActor final class DictationTextView: NSTextView {
   weak var session: Session?
   private var focusedForRecording = false
+  private var attemptedReturn = false
+  private var handoff: Task<Void, Never>?
   private var replacedRange: NSRange?
 
   override func viewDidMoveToWindow() {
@@ -45,7 +47,11 @@ import SwiftUI
   }
 
   func requestTypingFocus() {
-    guard let session, !focusedForRecording, window is RecorderPanel else { return }
+    guard let session, window is RecorderPanel else { return }
+    if focusedForRecording {
+      prepareReturnIfNeeded(session)
+      return
+    }
     // Wait for SwiftUI to attach the editor and order the panel. Never reclaim
     // focus after the user deliberately clicks away from this recording.
     DispatchQueue.main.async { [weak self, weak session] in
@@ -55,9 +61,36 @@ import SwiftUI
           AVCaptureDevice.authorizationStatus(for: .audio) == .authorized),
         !session.returnPending, !session.returnArmed, Insertion.shared.recordingTargetIsCurrent
       else { return }
-      self.focusedForRecording = true
       panel.makeKey()
-      panel.makeFirstResponder(self)
+      self.focusedForRecording = panel.makeFirstResponder(self) && panel.isKeyWindow
+      if self.focusedForRecording { self.prepareReturnIfNeeded(session) }
+    }
+  }
+
+  // The blank editor always owns the first keystroke. A physical Return can
+  // reach the destination only after its input method has keyboard focus.
+  private func prepareReturnIfNeeded(_ session: Session) {
+    guard session.phase == .listening, !attemptedReturn, !session.returnPending,
+      !session.returnArmed, session.hasDraftForReturn, ReturnKey.canPrepare else { return }
+    if handoff != nil && !session.hasEdits { return }
+    handoff?.cancel()
+    handoff = Task { @MainActor [weak self, weak session] in
+      // Never move the keyboard in the middle of a typing burst.
+      if session?.hasEdits == true { try? await Task.sleep(for: .milliseconds(85)) }
+      guard !Task.isCancelled, let self, let session, self.session === session else { return }
+      self.handoff = nil
+      guard !self.attemptedReturn, session.phase == .listening, session.hasDraftForReturn,
+        let panel = self.window as? RecorderPanel, panel.isKeyWindow, panel.firstResponder === self,
+        !self.hasMarkedText(), self.selectedRange() == NSRange(location: self.string.utf16.count, length: 0),
+        Insertion.shared.recordingTargetIsCurrent, ReturnKey.canPrepare, Insertion.shared.ready
+      else { return }
+      self.attemptedReturn = true
+      self.focusedForRecording = false
+      session.returnPending = true
+      session.endEditing()
+      panel.orderFrontRegardless()
+      ReturnKey.shared.start(session)
+      self.requestTypingFocus()
     }
   }
 
@@ -68,6 +101,8 @@ import SwiftUI
 
   override func mouseDown(with event: NSEvent) {
     guard session?.phase == .listening else { return }
+    handoff?.cancel()
+    if !string.isEmpty { attemptedReturn = true }
     focusedForRecording = true
     ReturnKey.shared.stop()
     window?.makeKey()

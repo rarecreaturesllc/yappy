@@ -244,12 +244,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
   func update() {
     let recording = session.phase == .listening
-    if recording {
-      ReturnKey.shared.start(session)
-    } else {
+    if !recording {
       ReturnKey.shared.stop()
       if session.phase == .preparing { hideDashboard() }
-      session.returnPending = session.phase == .preparing && ReturnKey.canPrepare
+      session.returnPending = false
     }
     updateTemporaryKeys()
     motion = JawMotion()

@@ -110,7 +110,7 @@ struct SourceRegistration {
     return MainActor.assumeIsolated {
       guard ReturnKey.shared.accepts(self) else { return false }
       guard ReturnKey.isPlainReturn(event.keyCode, event.modifierFlags) else {
-        return ReturnKey.shared.beginTyping(event, from: self)
+        return ReturnKey.shared.type(event, from: self)
       }
       if event.isARepeat { return true }
       return ReturnKey.shared.handle(self, sender: sender)
@@ -119,7 +119,8 @@ struct SourceRegistration {
   override func recognizedEvents(_ sender: Any!) -> Int {
     guard Thread.isMainThread else { return 0 }
     return MainActor.assumeIsolated {
-      ReturnKey.shared.accepts(self) ? Int(NSEvent.EventTypeMask.keyDown.rawValue) : 0
+      (ReturnKey.shared.awaitingClient || ReturnKey.shared.accepts(self))
+        ? Int(NSEvent.EventTypeMask.keyDown.rawValue) : 0
     }
   }
 }

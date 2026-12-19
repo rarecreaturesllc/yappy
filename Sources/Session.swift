@@ -156,6 +156,10 @@ struct DictationDraft {
   @Published var prepared = AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory())
   @Published var progress = 0
   @Published var keysUnavailable = false
+  @Published private(set) var heardAudio = false
+  var hasDraftForReturn: Bool {
+    !preview.isEmpty || (heardAudio && UserDefaults.standard.bool(forKey: "compact"))
+  }
   @Published var returnPending = false
   @Published var returnArmed = false
   var history: History? {
@@ -179,6 +183,9 @@ struct DictationDraft {
   var busy: Bool { [.loading, .preparing, .listening, .finishing].contains(phase) }
   private let model = SecondPass()
   private var current: Capture?
+  init(capture: Capture? = nil) {
+    current = capture
+  }
   private var operation: Task<Void, Never>?
   private var warmup: Task<Void, Error>?
   private var previewWarmup: Task<LivePreview, Error>?
@@ -264,6 +271,7 @@ struct DictationDraft {
   func cancel(preservingPress: Bool = false) {
     startupRetry = nil
     finishAfterStartup = false
+    heardAudio = false
     endEditing()
     Insertion.shared.reset()
     generation += 1
@@ -342,6 +350,9 @@ struct DictationDraft {
             if value < 0 {
               self.fail(VoiceError.audio)
               return
+            }
+            if !self.heardAudio, value >= 0.18 {
+              self.heardAudio = true
             }
             self.meter.append(value)
           }
@@ -455,6 +466,7 @@ struct DictationDraft {
   func editPreview(_ text: String, replacing range: NSRange? = nil) {
     guard phase == .listening || phase == .preparing, text != preview else { return }
     if draft.edit(text, replacing: range), let current {
+      heardAudio = false
       current.continueAfterEdit()
       startPreview(current)
     }
@@ -494,6 +506,25 @@ struct DictationDraft {
       fail(error)
       return false
     }
+    func commitReturn(_ words: String, using submit: (String) -> Insertion.Outcome) -> Bool {
+      guard token == generation, phase == .finishing else { return false }
+      reader?.cancel()
+      let text = finalText(words)
+      if text.isEmpty {
+        resumeOrDismiss()
+        return false
+      }
+      stageFinal(text)
+      let outcome = submit(text)
+      guard token == generation, phase == .finishing else { return false }
+      deadline?.cancel()
+      current = nil
+      self.reader = nil
+      saveFinal()
+      completeInsertion(outcome, text: text)
+      return outcome == .inserted
+    }
+    if let submit, audio.isEmpty { return commitReturn("", using: submit) }
     let ready = submit == nil ? nil : ReturnResult()
     let decode = Task.detached(priority: .userInitiated) { [model, warmup] in
       do {
@@ -510,24 +541,10 @@ struct DictationDraft {
         throw error
       }
     }
-    if let submit, let words = ready?.take(), !words.isEmpty || audio.isEmpty,
-      token == generation, phase == .finishing
+    if let submit, let words = ready?.take(),
+      !words.isEmpty || (draft.edited && draft.speech.isEmpty && !heardAudio)
     {
-      reader?.cancel()
-      let text = finalText(words)
-      if text.isEmpty {
-        resumeOrDismiss()
-        return false
-      }
-      stageFinal(text)
-      let outcome = submit(text)
-      guard token == generation, phase == .finishing else { return false }
-      deadline?.cancel()
-      current = nil
-      self.reader = nil
-      saveFinal()
-      completeInsertion(outcome, text: text)
-      return outcome == .inserted
+      return commitReturn(words, using: submit)
     }
     operation = Task {
       do {
@@ -680,7 +697,7 @@ private final class ReturnResult: Sendable {
   }
 
   func take() -> String? {
-    guard available.wait(timeout: .now() + .milliseconds(180)) == .success else { return nil }
+    guard available.wait(timeout: .now() + .milliseconds(650)) == .success else { return nil }
     return text.withLock { $0 }
   }
 }

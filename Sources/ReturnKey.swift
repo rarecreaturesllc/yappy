@@ -4,7 +4,7 @@ import InputBridge
 
 // The field's own physical key is the only event that can submit a draft.
 // Keep Carbon's insert-only shortcut until the same editor is connected.
-// Changing focus, editing the transcript or losing the source disarms it.
+// Changing focus, clicking into the transcript or losing the source disarms it.
 @MainActor final class ReturnKey {
   static let shared = ReturnKey()
   nonisolated static let setting = "submitOnReturn"
@@ -47,7 +47,7 @@ import InputBridge
   func start(_ session: Session) {
     let before = revision
     guard self.session == nil, UserDefaults.standard.bool(forKey: Self.setting),
-      session.phase == .listening, !session.hasEdits, Insertion.shared.recordingTargetIsCurrent,
+      session.phase == .listening, session.hasDraftForReturn, Insertion.shared.recordingTargetIsCurrent,
       Insertion.shared.ready,
       !IsSecureEventInputEnabled(), !NSApp.isActive,
       let app = NSWorkspace.shared.frontmostApplication,
@@ -158,6 +158,12 @@ import InputBridge
     }
   }
 
+  // IMK can ask for the event mask during activation, before the first
+  // verified client probe. Individual events still require ownership.
+  var awaitingClient: Bool {
+    session?.phase == .listening && session?.returnPending == true && target != nil
+  }
+
   func accepts(_ candidate: YapController) -> Bool {
     guard let authorization else { return false }
     return controller === candidate && candidate.owns(authorization)
@@ -176,19 +182,25 @@ import InputBridge
     return text
   }
 
-  // Only the opt-in Submit on Return connection keeps the destination key.
-  // Commit the first printable input here, then hand typing to NSTextView.
-  func beginTyping(_ event: NSEvent, from candidate: YapController) -> Bool {
-    guard !handling, let session, session.phase == .listening, let app = target,
-      valid(app), Insertion.shared.recordingTargetIsCurrent, accepts(candidate),
-      let text = Self.printable(event.characters, flags: event.modifierFlags)
-    else { return false }
-    let token = revision
-    session.returnArmed = false
-    session.editPreview(session.preview + text)
-    // Changing input sources inside the client's event callback can reenter IMK.
-    DispatchQueue.main.async { self.stop(ifCurrent: token) }
+  static func edit(_ session: Session, key: UInt16, characters: String?, flags: NSEvent.ModifierFlags) -> Bool {
+    guard session.phase == .listening else { return false }
+    let draft = session.preview
+    if key == kVK_Delete && flags.intersection([.control, .command, .option, .function]).isEmpty {
+      session.editPreview(String(draft.dropLast()))
+    } else if let text = printable(characters, flags: flags) {
+      session.editPreview(draft + text)
+    } else {
+      return false
+    }
     return true
+  }
+
+  // Appending and backspacing stay in the draft while the physical Return
+  // remains available to the verified editor. A click opts into local editing.
+  func type(_ event: NSEvent, from candidate: YapController) -> Bool {
+    guard !handling, let session, let app = target, valid(app),
+      Insertion.shared.recordingTargetIsCurrent, accepts(candidate) else { return false }
+    return Self.edit(session, key: event.keyCode, characters: event.characters, flags: event.modifierFlags)
   }
 
   // true consumes Return. false lets the editor perform its native Return

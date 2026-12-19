@@ -33,11 +33,20 @@ extension App {
       print("Recorder typing check skipped without a foreground destination")
       return
     }
-    recorder.phase = .listening
+    precondition(!recorder.hasDraftForReturn)
+    recorder.phase = .preparing
     panel.orderFrontRegardless()
+    recorder.phase = .listening
     for _ in 0..<50 {
       if panel.isKeyWindow, let editor = panel.firstResponder as? DictationTextView {
         precondition(NSWorkspace.shared.frontmostApplication == destination)
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+          timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "t",
+          charactersIgnoringModifiers: "t", isARepeat: false, keyCode: UInt16(kVK_ANSI_T))
+        else { fatalError("Could not construct local editor event") }
+        panel.sendEvent(event)
+        precondition(recorder.preview == "t" && recorder.hasDraftForReturn)
+        editor.selectAll(nil)
         editor.insertText("Typed first", replacementRange: editor.selectedRange())
         precondition(recorder.preview == "Typed first")
         recorder.endEditing()
@@ -50,7 +59,30 @@ extension App {
     throw NSError(domain: "Recorder did not focus the empty transcript", code: 1)
   }
 
+  private func testTypedReturn() {
+    for expected in [Insertion.Outcome.inserted, .uncertain, .focusChanged] {
+      let recorder = Session(capture: Capture(preview: false))
+      recorder.phase = .listening
+      recorder.editPreview("Typed")
+      recorder.returnArmed = true
+      precondition(ReturnKey.edit(recorder, key: UInt16(kVK_ANSI_A), characters: "a", flags: []))
+      precondition(ReturnKey.edit(recorder, key: UInt16(kVK_Delete), characters: nil, flags: []))
+      precondition(recorder.returnArmed && recorder.preview == "Typed")
+      var inserts = 0
+      let submit = recorder.finishWithReturn { value in
+        precondition(value == "Typed")
+        inserts += 1
+        return expected
+      }
+      precondition(inserts == 1 && submit == (expected == .inserted))
+      precondition(!recorder.finishWithReturn { _ in fatalError("Repeated submission") })
+      recorder.cancel()
+    }
+    print("Silent typed Return submitted once only after verified insertion")
+  }
+
   func testLiveEdits() throws {
+    testTypedReturn()
     testRecorderPosition()
     for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
       precondition(ReturnKey.isPlainReturn(UInt16(code), []))
