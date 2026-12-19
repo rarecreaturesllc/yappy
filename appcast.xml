@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.13</title>
+            <pubDate>Fri, 18 Dec 2026 20:59:01 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>29</sparkle:version>
+            <sparkle:shortVersionString>0.5.13</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Restores the paper plane when Submit on Return is enabled and keeps the recorder steady when you finish. An outline means Return only inserts. A filled plane means Return can send.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.13/yappy-0.5.13.zip" length="5106897" type="application/octet-stream" sparkle:edSignature="K2MpJG/23IwqPA6rZkGMxt7O2cS07xKeGQA5v0bVVYy534GvVvH5HfW5qbdo+Cpyz6wyxUz6n3l2CXpg9i4xAw=="/>
+        </item>
+        <item>
             <title>0.5.12</title>
             <pubDate>Fri, 18 Dec 2026 20:48:15 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[Click the menu bar dog to show Settings and click again to close it. Press Option-Space and type or speak into yappy. Return inserts the draft into the original app. Switching apps pauses delivery for review.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.11/yappy-0.5.11.zip" length="5103873" type="application/octet-stream" sparkle:edSignature="bTrWSHp+s00MmrEJUEEl+YfkG8AEK7t3JEznVVyf1kt5CyKpdehYU3T39Feml9yE8HRJK3nNpQAXCwI1zoQ9Cg=="/>
-        </item>
-        <item>
-            <title>0.5.10</title>
-            <pubDate>Fri, 18 Dec 2026 20:28:01 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>26</sparkle:version>
-            <sparkle:shortVersionString>0.5.10</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[yappy stays out of the macOS app switcher and works with your existing Dock pin.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.10/yappy-0.5.10.zip" length="5095457" type="application/octet-stream" sparkle:edSignature="MDS2CVNFJepQyZxLaPAWSbl8A/Zzhdhgy8u4mzdfh2IyabKNLGYDyzA/5O5Ydz8TTywfppYF2u09UIRW4p39CA=="/>
         </item>
     </channel>
 </rss>
