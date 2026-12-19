@@ -15,6 +15,8 @@
 
 Drag the dog, yappy name or waveform in the recorder to move it while you speak. The next recording opens at the same relative position on the display under your pointer. You can still click the words to edit them.
 
+yappy stays out of the ⌘Tab and ⇧⌘Tab app switcher. To pin it, drag `~/Library/Input Methods/yappy.app` from Finder to the Dock. Click the pinned icon while yappy is running to reopen the dashboard on the last page you used. Closing the window keeps dictation available.
+
 The menu bar dog moves its jaw in time with your voice unless Reduce Motion is on. The checkmark finishes dictation and the × discards it. By default, Return finishes dictation. Pressing Return again in a chat app can send the message.
 
 If another window opens with ⌥ Space, choose **Settings → Dictation shortcut** and try **⇧⌥ Space** or **⌃⌥ Space**. You can also click the dog and choose **Dictation → Start dictation**. A failed shortcut change leaves your previous working shortcut in place. If a temporary key is unavailable, use the overlay controls.

@@ -124,6 +124,11 @@ extension App {
   }
 
   func testStatusActions() {
+    precondition(NSApp.activationPolicy() == .accessory)
+    let bar = mainMenu()
+    precondition(bar.items.compactMap { $0.submenu?.title }.suffix(2) == ["File", "Edit"])
+    precondition(bar.items[1].submenu?.items.first?.action == #selector(show))
+    precondition(bar.items[1].submenu?.items.last?.keyEquivalent == "w")
     precondition(!Self.showsMenu(.leftMouseUp, modifiers: []))
     precondition(Self.showsMenu(.rightMouseUp, modifiers: []))
     precondition(Self.showsMenu(.leftMouseUp, modifiers: .control))
@@ -932,6 +937,7 @@ extension App {
   }
 
   func testInput() {
+    precondition(Bundle.main.object(forInfoDictionaryKey: "LSUIElement") as? Bool == true)
     testStatusActions()
     typealias Target = Insertion.ManualTarget
     let time = Date(timeIntervalSince1970: 100)

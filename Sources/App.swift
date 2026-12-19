@@ -8,7 +8,7 @@ import Speech
 import SwiftUI
 
 @main @MainActor
-final class App: NSObject, NSApplicationDelegate {
+final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   static func main() {
     // SMAppService.mainApp must run in the installed app's bundle.
     if CommandLine.arguments.dropFirst() == ["--disable-login-for-uninstall"] {
@@ -21,6 +21,7 @@ final class App: NSObject, NSApplicationDelegate {
     let app = NSApplication.shared
     let delegate = App()
     app.delegate = delegate
+    // A user-pinned Dock tile can reopen an accessory without a switcher entry.
     app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }
   }
@@ -88,6 +89,7 @@ final class App: NSObject, NSApplicationDelegate {
     inputSourcesChanged()
     session.refreshInput()
     _ = updates
+    NSApp.mainMenu = mainMenu()
     session.history = history
     session.warmModel()
     session.showSetup = { [weak self] in self?.show() }
@@ -291,6 +293,35 @@ final class App: NSObject, NSApplicationDelegate {
     }
   }
 
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    item.action != #selector(check) || updates.updater.canCheckForUpdates
+  }
+
+  func mainMenu() -> NSMenu {
+    let bar = NSMenu()
+    let app = statusMenu(canCheck: true)
+    app.autoenablesItems = true
+    app.insertItem(withTitle: "Hide yappy", action: #selector(NSApplication.hide(_:)),
+                   keyEquivalent: "h", at: app.numberOfItems - 1)
+    bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = app
+
+    let file = NSMenu(title: "File")
+    file.addItem(withTitle: "Show yappy", action: #selector(show), keyEquivalent: "0").target = self
+    file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = file
+
+    let edit = NSMenu(title: "Edit")
+    edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+    edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+    edit.addItem(.separator())
+    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = edit
+    return bar
+  }
+
   func statusMenu(canCheck: Bool) -> NSMenu {
     let menu = NSMenu()
     menu.autoenablesItems = false
@@ -362,7 +393,7 @@ final class App: NSObject, NSApplicationDelegate {
         contentViewController: NSHostingController(
           rootView: Dashboard(
             session: session, history: history, navigation: navigation, updates: updates)))
-      window.styleMask = [.titled, .closable, .fullSizeContentView]
+      window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
       window.titlebarAppearsTransparent = true
       window.titleVisibility = .hidden
       window.title = "yappy"
@@ -370,12 +401,12 @@ final class App: NSObject, NSApplicationDelegate {
       window.center()
     }
     NSApp.activate(ignoringOtherApps: true)
+    if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
-
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    if session.phase != .finishing { show() }
-    return true
+    if session.phase != .finishing { open(window == nil ? .home : navigation.page) }
+    return false
   }
 }
