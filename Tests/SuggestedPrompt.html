@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Offline chat field</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui }
+  body { max-width: 36rem; margin: 2rem auto; padding: 0 1rem }
+  #composer { border: 1px solid gray; padding: 1rem; border-radius: 1rem; min-height: 2rem }
+  #composer:empty:before { content: attr(data-suggestion); color: gray; pointer-events: none }
+  output { display: block; margin-top: 1rem }
+</style>
+<p>With Submit on Return enabled, open yappy, type <b>test</b> and press Return once.
+This offline field counts submissions locally. Reload to reset.</p>
+<div contenteditable="true" role="textbox" id="composer" data-suggestion="Suggested prompt"></div>
+<output id="count">0 submissions</output>
+<script>
+  const field = document.getElementById("composer");
+  const report = document.getElementById("count");
+  const events = [];
+  let submissions = 0, suggestions = 0, exact = false;
+  function update() {
+    const pass = submissions === 1 && suggestions === 0 && exact && !field.innerText.trim();
+    report.textContent = [
+      pass ? "Passed" : "Check result", submissions + " submissions",
+      suggestions + " suggestions accepted", "exact match " + exact, events.join(" → ")
+    ].join(" · ");
+  }
+  for (const name of ["beforeinput", "input", "compositionstart", "compositionend"]) {
+    field.addEventListener(name, () => {
+      events.push(name + "(" + field.innerText.length + ")");
+      update();
+    });
+  }
+  field.addEventListener("keydown", event => {
+    if (event.key !== "Enter") return;
+    const text = field.innerText.trim();
+    events.push("Enter(" + event.keyCode + ")");
+    // Model a suggestion handler that runs before the IME composition guard.
+    if (!text) {
+      event.preventDefault();
+      field.textContent = field.dataset.suggestion;
+      getSelection().collapse(field, 1);
+      suggestions++;
+    } else if (!event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      submissions++;
+      exact = text === "test";
+      field.textContent = "";
+    }
+    update();
+  });
+  field.focus();
+</script>
+</html>

@@ -15,6 +15,8 @@ import InputBridge
   private var revision = 0
   private var connection: Task<Void, Never>?
   private var handling = false
+  private var markedDraft = ""
+  private static let composer = "com.openai.codex"
   private var authorization: YapController.Publication?
   var changed: () -> Void = {}
 
@@ -46,14 +48,25 @@ import InputBridge
     return supports(id)
   }
 
+  // Select the input method before microphone startup and before the
+  // nonactivating panel can pull focus away from the original composer.
+  func prepareComposer(_ session: Session) {
+    guard session.phase == .preparing, Self.canPrepare,
+      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.composer,
+      Insertion.shared.recordingTargetIsCurrent, Insertion.shared.ready else { return }
+    session.returnPending = true
+    start(session)
+  }
+
   func start(_ session: Session) {
+    func recording() -> Bool { session.phase == .listening || session.phase == .preparing }
     let before = revision
     guard self.session == nil, UserDefaults.standard.bool(forKey: Self.setting),
-      session.phase == .listening, Insertion.shared.recordingTargetIsCurrent,
+      recording(), Insertion.shared.recordingTargetIsCurrent,
       Insertion.shared.ready,
       !IsSecureEventInputEnabled(), !NSApp.isActive,
       let app = NSWorkspace.shared.frontmostApplication,
-      let id = app.bundleIdentifier, Self.supports(id), before == revision, session.phase == .listening
+      let id = app.bundleIdentifier, Self.supports(id), before == revision, recording()
     else {
       if before == revision { session.returnPending = false }
       return
@@ -66,7 +79,7 @@ import InputBridge
     func eligible() -> Bool {
       !app.isTerminated && NSWorkspace.shared.frontmostApplication == app &&
         !NSApp.isActive && !IsSecureEventInputEnabled() && UserDefaults.standard.bool(forKey: Self.setting) &&
-        session.phase == .listening && !Task.isCancelled &&
+        recording() && !Task.isCancelled &&
         revision == token
     }
     func abort() { stop(ifCurrent: token) }
@@ -98,11 +111,8 @@ import InputBridge
         if let candidate = YapController.active, let observed = candidate.publication,
           candidate.acceptsReturn(in: id), self.valid(app), !Task.isCancelled, candidate.owns(observed)
         {
-          self.controller = candidate
-          self.authorization = observed
-          session.returnPending = false
-          session.returnArmed = true
-          self.changed()
+          guard self.revision == token, self.awaitingClient else { return }
+          self.arm(session, candidate, observed)
           return
         }
         // Give a slow first activation a single focus handoff without writing
@@ -116,12 +126,29 @@ import InputBridge
     }
   }
 
+  private func arm(_ session: Session, _ candidate: YapController, _ observed: YapController.Publication) {
+    controller = candidate
+    authorization = observed
+    session.returnPending = false
+    session.returnArmed = true
+    changed()
+    if session.hasEdits { previewTyping(session, candidate) }
+  }
+
   func stop(ifCurrent expected: Int? = nil) {
     guard expected == nil || expected == revision, session != nil, !handling else { return }
     revision &+= 1
     let token = revision
     connection?.cancel()
     connection = nil
+    let old = markedDraft
+    markedDraft = ""
+    if !old.isEmpty, let app = target, let id = app.bundleIdentifier, let candidate = controller {
+      _ = YapStageDraft(candidate.client(), id, old, "", false) {
+        self.revision == token && self.ownsInput(app) && self.accepts(candidate)
+      }
+    }
+    guard revision == token else { return }
     let wasArmed = authorization != nil
     authorization = nil
     controller = nil
@@ -173,7 +200,7 @@ import InputBridge
   // IMK can ask for the event mask during activation, before the first
   // verified client probe. Individual events still require ownership.
   var awaitingClient: Bool {
-    session?.phase == .listening && session?.returnPending == true && target != nil
+    (session?.phase == .listening || session?.phase == .preparing) && session?.returnPending == true && target != nil
   }
 
   func accepts(_ candidate: YapController) -> Bool {
@@ -181,10 +208,13 @@ import InputBridge
     return controller === candidate && candidate.owns(authorization)
   }
 
-  private func valid(_ app: NSRunningApplication) -> Bool {
+  private func ownsInput(_ app: NSRunningApplication) -> Bool {
     target == app && !app.isTerminated && NSWorkspace.shared.frontmostApplication == app
       && !NSApp.isActive && !IsSecureEventInputEnabled() && Insertion.selected
-      && UserDefaults.standard.bool(forKey: Self.setting)
+  }
+
+  private func valid(_ app: NSRunningApplication) -> Bool {
+    ownsInput(app) && UserDefaults.standard.bool(forKey: Self.setting)
   }
 
   static func printable(_ text: String?, flags: NSEvent.ModifierFlags) -> String? {
@@ -195,7 +225,7 @@ import InputBridge
   }
 
   static func edit(_ session: Session, key: UInt16, characters: String?, flags: NSEvent.ModifierFlags) -> Bool {
-    guard session.phase == .listening else { return false }
+    guard session.phase == .listening || session.phase == .preparing else { return false }
     let draft = session.preview
     if key == kVK_Delete && flags.intersection([.control, .command, .option, .function]).isEmpty {
       session.editPreview(String(draft.dropLast()))
@@ -213,15 +243,42 @@ import InputBridge
     guard !handling, let session, let app = target, valid(app),
       Insertion.shared.recordingTargetIsCurrent else { return false }
     // A keystroke can activate the input client before the next connection
-    // probe. Route it to the draft without granting submission permission.
+    // probe. Perform the same checks here so the next key can be Return.
     if !accepts(candidate) {
       let token = revision
       guard awaitingClient, let id = app.bundleIdentifier, let observed = candidate.publication,
         candidate.acceptsReturn(in: id), valid(app), Insertion.shared.recordingTargetIsCurrent,
         revision == token, candidate.owns(observed), awaitingClient || accepts(candidate)
       else { return false }
+      if awaitingClient {
+        connection?.cancel()
+        arm(session, candidate, observed)
+      }
     }
-    return Self.edit(session, key: event.keyCode, characters: event.characters, flags: event.modifierFlags)
+    // Some clients deliver Escape directly to the active composition.
+    if event.keyCode == kVK_Escape, accepts(candidate),
+      event.modifierFlags.intersection([.control, .command, .option, .shift]).isEmpty
+    {
+      session.cancel()
+      return true
+    }
+    guard Self.edit(session, key: event.keyCode, characters: event.characters,
+      flags: event.modifierFlags) else { return false }
+    previewTyping(session, candidate)
+    return true
+  }
+
+  // Chromium dispatches a composing Enter before the final insert. Keep a
+  // real IME composition in the empty field so that Enter cannot pick a hint.
+  private func previewTyping(_ session: Session, _ candidate: YapController) {
+    guard let app = target, app.bundleIdentifier == Self.composer, accepts(candidate),
+      session.preview != markedDraft else { return }
+    let next = session.preview
+    let token = revision
+    if YapStageDraft(candidate.client(), Self.composer, markedDraft, next, false, {
+      self.valid(app) && self.accepts(candidate) && self.revision == token &&
+        (session.phase == .listening || session.phase == .preparing)
+    }) { markedDraft = next }
   }
 
   // true consumes Return. false lets the editor perform its native Return
@@ -238,6 +295,19 @@ import InputBridge
     }
     let maySubmit = session.finishWithReturn { text in
       guard self.valid(app), self.accepts(candidate) else { return .focusChanged }
+      if !self.markedDraft.isEmpty {
+        let old = self.markedDraft
+        self.markedDraft = ""
+        let ok = YapStageDraft(sender, id, old, text, true) {
+          self.valid(app) && self.accepts(candidate) && session.phase == .finishing
+        }
+        return ok ? .inserted : .uncertain
+      }
+      // If the preview was rejected, do not let an empty composer interpret
+      // this Return as acceptance of a suggested prompt.
+      if id == Self.composer, session.hasEdits, !YapHasExistingDraft(sender, id) {
+        return .unavailable
+      }
       let result = YapInsertForReturn(sender, id, text) {
         self.valid(app) && self.accepts(candidate) && session.phase == .finishing
       }

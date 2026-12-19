@@ -221,3 +221,54 @@ id YapTestClient(id view) {
     return peer.rootProxy;
 }
 #pragma clang diagnostic pop
+
+// Keep the inline preview confined to an initially empty composer. Never
+// replace an existing selection or another input method's composition.
+BOOL YapStageDraft(id obj, NSString *target, NSString *old, NSString *text, BOOL commit, BOOL (NS_NOESCAPE ^current)(void)) {
+    id<IMKTextInput> client = obj;
+    @try {
+        if (!client || !target.length || (commit && (!old.length || !text.length)) ||
+            ![[client bundleIdentifier] isEqualToString:target] || !current()) return NO;
+        NSRange range = NSMakeRange(0, old.length);
+        if (!NSEqualRanges([client selectedRange], range)) return NO;
+        if (old.length) {
+            if (!NSEqualRanges([client markedRange], range)) return NO;
+            // Chromium may omit marked characters until commit. Their exact
+            // range and the client activation must still belong to this draft.
+            NSString *echo = [client attributedSubstringFromRange:range].string;
+            if (echo.length && ![echo isEqualToString:old]) return NO;
+        } else {
+            if (YapHasComposition([client markedRange]) ||
+                [client attributedSubstringFromRange:NSMakeRange(0, 1)].length) return NO;
+        }
+        if (!current() || ![[client bundleIdentifier] isEqualToString:target] ||
+            !NSEqualRanges([client selectedRange], range)) return NO;
+        NSRange before = [client markedRange];
+        if ((old.length ? !NSEqualRanges(before, range) : YapHasComposition(before)) || !current()) return NO;
+        if (commit) {
+            [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
+        } else {
+            [client setMarkedText:text selectionRange:NSMakeRange(text.length, 0)
+                 replacementRange:NSMakeRange(NSNotFound, 0)];
+        }
+        if (!current()) return NO;
+        NSRange after = NSMakeRange(0, text.length);
+        if (commit && text.length && ![[client attributedSubstringFromRange:after].string isEqualToString:text]) return NO;
+        NSRange mark = [client markedRange];
+        return (commit || !text.length ? !YapHasComposition(mark) : NSEqualRanges(mark, after)) &&
+            NSEqualRanges([client selectedRange], commit ? NSMakeRange(text.length, 0) : after) &&
+            [[client bundleIdentifier] isEqualToString:target] && current();
+    } @catch (NSException *exception) { return NO; }
+}
+
+BOOL YapHasExistingDraft(id obj, NSString *target) {
+    id<IMKTextInput> client = obj;
+    @try {
+        if (!client || ![[client bundleIdentifier] isEqualToString:target] ||
+            YapHasComposition([client markedRange])) return NO;
+        NSRange selection = [client selectedRange];
+        if (selection.location >= NSNotFound || selection.length >= NSNotFound - selection.location) return NO;
+        return selection.location || selection.length ||
+            [client attributedSubstringFromRange:NSMakeRange(0, 1)].length > 0;
+    } @catch (NSException *exception) { return NO; }
+}

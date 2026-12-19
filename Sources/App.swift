@@ -224,7 +224,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     for (id, code) in [(UInt32(2), kVK_Return), (3, kVK_ANSI_KeypadEnter), (4, kVK_Escape)] {
       let required =
         id == 4
-        ? recording || session.phase == .finishing : recording && !session.returnArmed
+        ? recording || session.phase == .finishing : recording && (!session.returnArmed || session.phase == .preparing)
       if required && temporary[id] == nil {
         var key: EventHotKeyRef?
         let result = RegisterEventHotKey(

@@ -15,3 +15,6 @@ id _Nonnull YapTestClient(id _Nonnull view);
 
 BOOL YapHasComposition(NSRange marked);
 BOOL YapIsSafari(NSString * _Nonnull bundleIdentifier);
+
+BOOL YapStageDraft(id _Nullable client, NSString * _Nonnull target, NSString * _Nonnull old, NSString * _Nonnull text, BOOL commit, BOOL (NS_NOESCAPE ^ _Nonnull current)(void));
+BOOL YapHasExistingDraft(id _Nullable client, NSString * _Nonnull target);

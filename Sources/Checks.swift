@@ -39,7 +39,19 @@ private final class ChangingClient: NSObject {
   @objc func markedRange() -> NSRange {
     marks.count > 1 ? marks.removeFirst() : marks[0]
   }
+  var previews = 0
+  @objc func setMarkedText(_ text: String, selectionRange: NSRange, replacementRange: NSRange) {
+    previews += 1
+    let range = NSRange(location: 0, length: text.utf16.count)
+    marks = [range]
+    carets = [range]
+  }
   @objc func insertText(_ text: String, replacementRange: NSRange) {
+    if previews > 0 {
+      carets = [NSRange(location: text.utf16.count, length: 0)]
+      marks = [NSRange(location: NSNotFound, length: 0)]
+      echo = text
+    }
     precondition(replacementRange == NSRange(location: NSNotFound, length: 0))
     commits += 1
   }
@@ -1075,6 +1087,23 @@ extension App {
     }
     print("Post-echo changes: \(staleEchoes) failures in 60 cases")
     verify(staleEchoes == 0)
+    let composer = ChangingClient()
+    func stage(_ old: String, _ next: String, commit: Bool = false) -> Bool {
+      YapStageDraft(composer, composer.target, old, next, commit) { true }
+    }
+    verify(!stage("", "test", commit: true))
+    verify(!YapStageDraft(composer, composer.target, "", "x", false) { false })
+    composer.echo = "x"
+    verify(!stage("", "t") && composer.previews == 0)
+    composer.echo = nil
+    verify(stage("", "t") && stage("t", "te") && stage("te", ""))
+    verify(stage("", "test"))
+    composer.echo = "oops"
+    verify(!stage("test", "test", commit: true) && composer.commits == 0)
+    composer.echo = nil
+    verify(stage("test", "test", commit: true) && composer.commits == 1)
+    verify(!stage("test", "test", commit: true) && composer.commits == 1)
+    print("Composer preview, cancellation and verified single commit passed")
     let unstable = ChangingClient()
     let empty = NSRange(location: 0, length: 0)
     let missing = NSRange(location: NSNotFound, length: NSNotFound)

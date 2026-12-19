@@ -333,6 +333,10 @@ struct DictationDraft {
     // The dashboard has hidden. Keep the original app through recording and decode.
     Insertion.shared.captureTarget()
     guard token == generation, phase == .preparing else { return }
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+      ReturnKey.shared.prepareComposer(self)
+    }
+    guard token == generation, phase == .preparing else { return }
     operation = Task {
       do {
         if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
