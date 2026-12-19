@@ -1,9 +1,19 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+# CI runs the native fixtures without packaging, speech synthesis or input registration.
+run_checks() {
+    ./scripts/check-delivery.sh
+    ./scripts/check-webkit.sh
+}
+if [[ "${1:-}" == "--ci" ]]; then
+    swift build --disable-automatic-resolution
+    run_checks
+    exit 0
+fi
+
 ./build.sh
-./scripts/check-delivery.sh
-./scripts/check-webkit.sh
+run_checks
 say -v Samantha -o .build/fixture.aiff 'Please schedule the meeting for Tuesday morning at ten. [[slnc 1400]] Remember to bring your laptop and your notes. [[slnc 1200]] Thank you for your help.'
 "$(swift build -c release --show-bin-path)/yappy" --test-audio -submitOnReturn YES .build/fixture.aiff
 # Run the sandboxed bundle from a temporary folder without registering an input source.
