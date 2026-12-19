@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.10</title>
+            <pubDate>Fri, 18 Dec 2026 20:28:01 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>26</sparkle:version>
+            <sparkle:shortVersionString>0.5.10</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[yappy stays out of the macOS app switcher and works with your existing Dock pin.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.10/yappy-0.5.10.zip" length="5095457" type="application/octet-stream" sparkle:edSignature="MDS2CVNFJepQyZxLaPAWSbl8A/Zzhdhgy8u4mzdfh2IyabKNLGYDyzA/5O5Ydz8TTywfppYF2u09UIRW4p39CA=="/>
+        </item>
+        <item>
             <title>0.5.8</title>
             <pubDate>Thu, 17 Dec 2026 13:29:10 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -30,18 +42,6 @@
 Setup hides the macOS Input menu for all keyboards once Yappy is enabled. You can turn it back on in Keyboard settings. The dog stays in your menu bar.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.7/yappy-0.5.7.zip" length="4338251" type="application/octet-stream" sparkle:edSignature="zAs5Drzpvhw/8vxGTFBUfbu1VbeFQGUuXm+EWRrh24aAoVfD4FWsDyPO4v7zNAqwVGOTZYLoAueslqBevK1KDQ=="/>
-        </item>
-        <item>
-            <title>0.5.6</title>
-            <pubDate>Thu, 17 Dec 2026 09:52:22 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>22</sparkle:version>
-            <sparkle:shortVersionString>0.5.6</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Improves shortcut timing at the 300 ms threshold and rejects invalid audio samples before conversion.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.6/yappy-0.5.6.zip" length="4125279" type="application/octet-stream" sparkle:edSignature="lnlV/nSSIGCP2QwCk4l5XzxoG0zOSJBmj1BiXiV6cTWx6tQprqpqjcNRE3L06XS6RTYuIdy+1cK02usHc04bDw=="/>
         </item>
     </channel>
 </rss>
