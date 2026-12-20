@@ -16,6 +16,8 @@ This offline field counts submissions locally. Reload to reset.</p>
 <output id="count">0 submissions</output>
 <script>
   const field = document.getElementById("composer");
+  const chat = location.hash === "#chat";
+  if (chat) field.removeAttribute("data-suggestion");
   const report = document.getElementById("count");
   const events = [];
   let submissions = 0, suggestions = 0, exact = false;
@@ -36,8 +38,13 @@ This offline field counts submissions locally. Reload to reset.</p>
     if (event.key !== "Enter") return;
     const text = field.innerText.trim();
     events.push("Enter(" + event.keyCode + ")");
+    // A regular chat field ignores Enter while the IME is composing.
+    if (chat && (event.isComposing || event.keyCode === 229)) {
+      update();
+      return;
+    }
     // Model a suggestion handler that runs before the IME composition guard.
-    if (!text) {
+    if (!chat && !text) {
       event.preventDefault();
       field.textContent = field.dataset.suggestion;
       getSelection().collapse(field, 1);

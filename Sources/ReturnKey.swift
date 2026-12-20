@@ -21,14 +21,22 @@ import InputBridge
   var changed: () -> Void = {}
 
   // WebKit can dispatch a DOM Enter with keyCode 229 even when IMK consumes
-  // the key. Keep the exclusive insert-only shortcut for web browsers.
+  // the key. Keep browsers insert-only unless explicitly supported.
+  // IMK identifies the application, not the origin of the focused page.
+  private static let chrome = "com.google.Chrome"
+
   // Launch Services only looks up local HTTPS handlers. No URL is opened.
   private static let browsers = Set(
     NSWorkspace.shared.urlsForApplications(toOpen: URL(string: "https://example.invalid")!)
       .compactMap { Bundle(url: $0)?.bundleIdentifier?.lowercased() })
 
   static func supports(_ id: String) -> Bool {
-    !id.isEmpty && id != Insertion.identifier && !YapIsSafari(id)
+    supports(id, browsers: browsers)
+  }
+
+  static func supports(_ id: String, browsers: Set<String>) -> Bool {
+    if id == chrome { return true }
+    return !id.isEmpty && id != Insertion.identifier && !YapIsSafari(id)
       && !id.hasPrefix("com.apple.Safari.WebApp") && !browsers.contains(id.lowercased())
   }
 
@@ -52,7 +60,8 @@ import InputBridge
   // nonactivating panel can pull focus away from the original composer.
   func prepareComposer(_ session: Session) {
     guard session.phase == .preparing, Self.canPrepare,
-      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.composer,
+      let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+      id == Self.composer || id == Self.chrome,
       Insertion.shared.recordingTargetIsCurrent, Insertion.shared.ready else { return }
     session.returnPending = true
     start(session)

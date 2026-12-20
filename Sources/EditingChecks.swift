@@ -140,6 +140,11 @@ extension App {
       }
     }
     precondition(!ReturnKey.isPlainReturn(UInt16(kVK_Space), []))
+    // Exercise the browser filter even on machines without Chrome installed.
+    let browsers: Set<String> = ["com.google.chrome", "org.mozilla.firefox", "com.google.chrome.app.test"]
+    precondition(ReturnKey.supports("com.google.Chrome", browsers: browsers))
+    precondition(!ReturnKey.supports("com.google.Chrome.app.test", browsers: browsers))
+    precondition(!ReturnKey.supports("org.mozilla.firefox", browsers: browsers))
     precondition(!ReturnKey.supports("com.apple.Safari"))
     precondition(!ReturnKey.supports("com.apple.Safari.WebApp.Test"))
     precondition(!ReturnKey.supports(Insertion.identifier))

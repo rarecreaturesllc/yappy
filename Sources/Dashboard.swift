@@ -271,7 +271,7 @@ private struct Preferences: View {
       .fixedSize(horizontal: false, vertical: true).padding(.top, 7).padding(.bottom, 6)
       Setting("Submit on Return", symbol: "paperplane", $submitOnReturn)
         .help(
-          "Return can send a message or start a new line in compatible apps. Browsers and the dictation shortcut only insert."
+          "Return can send or start a new line in compatible apps, including Google Chrome. Other browsers and the dictation shortcut only insert."
         )
         .disabled(session.busy)
       Setting("Play sound on stop", symbol: "speaker.wave.2", $sounds)
