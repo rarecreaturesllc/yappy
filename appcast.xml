@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.20</title>
+            <pubDate>Sat, 19 Dec 2026 22:17:42 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>36</sparkle:version>
+            <sparkle:shortVersionString>0.5.20</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Submit on Return now supports Safari and more apps with optional Accessibility access. In Settings, turn on Submit on Return and enable Accessibility. On macOS 27, look under Privacy & Security → System & App Protection Override → Add → yappy. This optional permission allows full control of your Mac. Yappy checks the focused field and inserted text before pressing Return. Use Option-Space to insert without sending.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.20/yappy-0.5.20.zip" length="4700813" type="application/octet-stream" sparkle:edSignature="sHaw4aYI0t8wrrc4+1l6kd4+CDbP60rBhwlYtOWsoAuLPA03mFJB4uSc/ppzeYxkSPOKiQerVEj8YiK27ps6Aw=="/>
+        </item>
+        <item>
             <title>0.5.19</title>
             <pubDate>Sat, 19 Dec 2026 22:01:54 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[Dictation now reuses audio buffers when live text is off, reducing memory allocations during recording.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.18/yappy-0.5.18.zip" length="4657920" type="application/octet-stream" sparkle:edSignature="P1MgQvkVk37YXMdJTlM1CNooaycCCYXP97xEqG+bxPKkP5Pj+F67TtbXz9hu2YYReISn+Q6LjA0szgdWPl4YBg=="/>
-        </item>
-        <item>
-            <title>0.5.17</title>
-            <pubDate>Fri, 18 Dec 2026 21:44:34 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>33</sparkle:version>
-            <sparkle:shortVersionString>0.5.17</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[With Submit on Return enabled, yappy connects earlier and previews typing in an empty ChatGPT composer. Press Return directly after typing to send your draft without accepting a suggested prompt. Escape clears the temporary text while connected.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.17/yappy-0.5.17.zip" length="5123634" type="application/octet-stream" sparkle:edSignature="/EGB/uLNLSClJpARqZrDisfnRQeqjyktfu+CK1dwcPiVCHRfrbJ7vD/Jst9+N8sbTe881EDzE6zoGgA9p2eGBA=="/>
         </item>
     </channel>
 </rss>
