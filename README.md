@@ -27,6 +27,16 @@ If another window opens with ⌥ Space, choose **Settings → Dictation shortcut
 
 Start typing as soon as the recorder opens, even before you speak. The original app stays in front while the recorder accepts your keystrokes. Press Return or ⌥ Space to insert the combined draft. Use Backspace, select a phrase to replace it, or press ⌘A and Delete to start over. The microphone stays on. Each correction keeps the words visible at that moment and starts a fresh segment for further speech. For best results, let the last word appear before editing. Finishing an empty draft inserts and saves nothing. With **Hide live text** enabled, typing reveals the editor while speech stays hidden until you finish.
 
+## Personal dictionary
+
+<p align="center"><img src="docs/remember.png" width="414" alt="Remember the correction from git hub to GitHub in the live recorder"></p>
+
+Open **Dictionary → Add rule** (⌘N). Enter the versions you hear on separate lines, such as “git hub” and “get hub”, then enter “GitHub” under **Replace with**. Press ⌘F to search either side of a rule. Click a rule to edit or delete it.
+
+You can also correct a short word or phrase in the live recorder. Check the suggested change and click **Remember** to save it immediately, even if you later discard the recording. Ignoring the suggestion keeps the edit just for that draft. With **Hide live text** on, add rules from Dictionary instead.
+
+Rules match whole words and phrases regardless of capitalization. The longest match wins, and replacements run once on recognized speech. Typed edits, earlier History entries and insertion retries stay as written. Rules are stored separately on this Mac and survive clearing or turning off History.
+
 ## Submit with one Return
 
 Turn on **Settings → Submit on Return**. For Safari and other apps, click **Enable Accessibility for Safari and more apps…** and allow yappy in **System Settings → Privacy & Security → Accessibility**. On macOS 27, this screen may be called **System & App Protection Override**. This is a broad system permission that can allow control of your Mac. If yappy is missing, add `~/Library/Input Methods/yappy.app`. Return to the original field before starting dictation. A filled plane means Return can perform the field’s normal action after insertion. An outline means insert only.
@@ -59,7 +69,7 @@ While yappy runs, it requests exclusive use of its selected system shortcut so o
 
 For ordinary insertion, yappy remembers the foreground app when you start recording. For a new connection it briefly selects its input source while recognition finishes. A slow transcription releases that early selection after a quarter of a second. To insert, yappy verifies the client, inserts once and restores your keyboard. Consecutive dictations can reuse a confirmed connection in the same foreground app. Some editors need a brief focus change to connect. Switching apps during recording or recognition stops automatic delivery and leaves the draft available for Retry. Moving within one app can change the destination field.
 
-At an empty selection, yappy asks the editor for the adjacent character to decide where a space belongs. At the start of a line or after whitespace it checks the right side, including a second UTF-16 unit if needed for an emoji. For example, dictating “my” between “Hello ” and “friend” produces “Hello my friend”. Before replacing selected text, yappy compares up to eight UTF-16 units inside the selection and rechecks the target. For longer selections it compares the first and last four units. It can miss a change in the middle. It inserts the exact transcript. After an edit, yappy asks the editor to read back the range it tried to insert. These checks can catch a rejected edit or a changed selection, but they cannot distinguish all fields in the same app. No surrounding text or extra separator goes into History. The model may add punctuation or mishear words. yappy applies no filler-word filter or rewriting.
+At an empty selection, yappy asks the editor for the adjacent character to decide where a space belongs. At the start of a line or after whitespace it checks the right side, including a second UTF-16 unit if needed for an emoji. For example, dictating “my” between “Hello ” and “friend” produces “Hello my friend”. Before replacing selected text, yappy compares up to eight UTF-16 units inside the selection and rechecks the target. For longer selections it compares the first and last four units. It can miss a change in the middle. It inserts the exact transcript. After an edit, yappy asks the editor to read back the range it tried to insert. These checks can catch a rejected edit or a changed selection, but they cannot distinguish all fields in the same app. No surrounding text or extra separator goes into History. The model may add punctuation or mishear words. Only your dictionary rules change the recognized wording.
 
 - **Safari address bar stays empty** — If Safari doesn’t connect, click **Copy** on the recorder and press **⌘V** in the address bar. Copy replaces the clipboard only when you click it. You can also drag the text. Choosing **Retry** can briefly switch focus to reconnect.
 - **An editor shows Retry** — A field may reject text, accept only part of it, or move the cursor while formatting it. yappy checks the resulting cursor position and inserted text and keeps the full transcript available when it cannot confirm the edit. Check the field first. Retry inserts the full text again, so remove any partial insertion or choose another field.
@@ -84,7 +94,7 @@ Audio stays in memory. [FluidAudio](https://github.com/FluidInference/FluidAudio
 
 Finish dictating, open the disk image and double-click **Uninstall yappy**. If you updated through Sparkle, you can also press **⇧⌘G** in Finder, enter `~/Library/Input Methods/yappy.app/Contents/Helpers/` and open **Uninstall yappy** there.
 
-After confirmation, the uninstaller disables yappy’s keyboard input source, quits yappy, turns off Open at Login and moves the app to the Trash. For versions before 0.5.8, turn off Open at Login yourself first. Settings, history and the downloaded model stay on your Mac. To remove transcripts too, use **Delete All** in History before uninstalling.
+After confirmation, the uninstaller disables yappy’s keyboard input source, quits yappy, turns off Open at Login and moves the app to the Trash. For versions before 0.5.8, turn off Open at Login yourself first. Settings, dictionary rules, history and the downloaded model stay on your Mac. To remove transcripts too, use **Delete All** in History before uninstalling.
 
 To list yappy in Peel, add `~/Library/Input Methods` under **Settings → General → App Folders**. Use yappy’s own uninstaller for keyboard and login cleanup.
 

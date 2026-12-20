@@ -232,6 +232,7 @@ struct TranscriptEditor: NSViewRepresentable {
   @Environment(\.colorScheme) private var scheme
   let session: Session
   let text: String
+  var compactHeight = false
 
   func makeNSView(context: Context) -> NSScrollView {
     let view = DictationTextView(frame: NSRect(x: 0, y: 0, width: 354, height: 23))
@@ -296,7 +297,7 @@ struct TranscriptEditor: NSViewRepresentable {
     }
     manager.ensureLayout(for: container)
     let height = ceil(manager.usedRect(for: container).height) + 4
-    return CGSize(width: width, height: min(63, max(23, height)))
+    return CGSize(width: width, height: min(compactHeight ? 40 : 63, max(23, height)))
   }
 
   static func dismantleNSView(_ scroll: NSScrollView, coordinator: ()) {

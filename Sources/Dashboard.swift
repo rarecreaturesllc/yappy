@@ -5,12 +5,14 @@ import SwiftUI
 enum Page: String, CaseIterable {
   case home = "Dictation"
   case insertion = "Insertion"
+  case dictionary = "Dictionary"
   case history = "History"
   case settings = "Settings"
   var icon: String {
     switch self {
     case .home: "waveform"
     case .insertion: "character.cursor.ibeam"
+    case .dictionary: "book.closed"
     case .history: "clock.arrow.circlepath"
     case .settings: "slider.horizontal.3"
     }
@@ -27,6 +29,7 @@ struct Dashboard: View {
   let history: History
   @ObservedObject var navigation: Navigation
   let updates: SPUStandardUpdaterController?
+  var dictionary: PersonalDictionary = .shared
 
   var body: some View {
     HStack(spacing: 0) {
@@ -35,6 +38,7 @@ struct Dashboard: View {
         switch navigation.page {
         case .home: Home(session: session)
         case .insertion: InsertionPage(session: session)
+        case .dictionary: DictionaryPage(dictionary: dictionary)
         case .history: HistoryPage(history: history, session: session)
         case .settings:
           Preferences(session: session, updates: updates) { navigation.page = .history }

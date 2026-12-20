@@ -68,6 +68,22 @@ struct DictationDraft {
   @Published var phase: Phase = .ready { didSet { changed() } }
   @Published var preview = ""
   private var draft = DictationDraft()
+  private let dictionary: PersonalDictionary
+  private var correctionBase: (prefix: String, speech: String)?
+  @Published private(set) var correction: Correction?
+  @Published private(set) var correctionMessage: String?
+
+  func remember(_ candidate: Correction) {
+    guard phase == .listening, candidate == correction else { return }
+    let error = dictionary.save(originals: [candidate.original], replacement: candidate.replacement)
+    correctionMessage = error ?? "Saved to Dictionary"
+    correction = nil
+    // Another word in this same segment can now be corrected independently.
+    if let base = correctionBase, let prefix = draft.prefix, prefix.hasPrefix(base.prefix) {
+      correctionBase = (base.prefix, String(prefix.dropFirst(base.prefix.count)))
+    }
+  }
+
   private var segment = 0
   var hasEdits: Bool { draft.edited }
   var endEditing: () -> Void = {}
@@ -187,7 +203,8 @@ struct DictationDraft {
   var busy: Bool { [.loading, .preparing, .listening, .finishing].contains(phase) }
   private let model = SecondPass()
   private var current: Capture?
-  init(capture: Capture? = nil) {
+  init(capture: Capture? = nil, dictionary: PersonalDictionary? = nil) {
+    self.dictionary = dictionary ?? .shared
     current = capture
   }
   private var operation: Task<Void, Never>?
@@ -305,6 +322,9 @@ struct DictationDraft {
     finalized = nil
     permit = nil
     stagedEntry = nil
+    correctionBase = nil
+    correction = nil
+    correctionMessage = nil
     draft = DictationDraft()
     preview = ""
     notice = ""
@@ -475,14 +495,26 @@ struct DictationDraft {
   }
 
   func receivePreview(_ text: String) {
-    guard phase == .listening, text != draft.speech else { return }
+    guard phase == .listening else { return }
+    let text = dictionary.apply(text)
+    guard text != draft.speech else { return }
     draft.recognize(text)
     preview = draft.text
   }
 
   func editPreview(_ text: String, replacing range: NSRange? = nil) {
     guard phase == .listening || phase == .preparing, text != preview else { return }
-    if draft.edit(text, replacing: range), let current {
+    let speech = draft.speech
+    let cut = draft.edit(text, replacing: range)
+    if cut {
+      correctionBase = (String(preview.dropLast(speech.count)), speech)
+    }
+    correctionMessage = nil
+    correction = nil
+    if let base = correctionBase, let prefix = draft.prefix, prefix.hasPrefix(base.prefix) {
+      correction = Correction(from: base.speech, to: String(prefix.dropFirst(base.prefix.count)))
+    }
+    if cut, let current {
       heardAudio = false
       current.continueAfterEdit()
       startPreview(current)
@@ -614,7 +646,10 @@ struct DictationDraft {
     return false
   }
 
-  private func finalText(_ words: String) -> String {
+  func finalText(_ words: String) -> String {
+    // Apply only to fresh recognition. The prefix includes literal user edits
+    // and the preview fallback has already passed through the dictionary.
+    let words = dictionary.apply(words)
     guard draft.edited else { return words }
     return draft.joining(words.isEmpty ? draft.speech : words)
       .trimmingCharacters(in: .whitespacesAndNewlines)

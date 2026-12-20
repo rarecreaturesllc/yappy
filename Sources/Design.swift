@@ -477,6 +477,32 @@ struct Overlay: View {
     .frame(width: 414, height: 174, alignment: top ? .top : .bottom)
   }
 
+  private var showingCorrection: Bool {
+    session.phase == .listening && (session.correction != nil || session.correctionMessage != nil)
+  }
+
+  @ViewBuilder private var correctionRow: some View {
+    if let pair = session.correction {
+      let mapping = "\(pair.original) → \(pair.replacement)"
+      Button {
+        session.remember(pair)
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "book.closed")
+          Text("Remember").fixedSize()
+          Text(mapping).truncationMode(.middle).foregroundStyle(scheme.text)
+        }
+        .padding(.horizontal, 9).frame(height: 23)
+        .foregroundStyle(scheme.highlight).background(scheme.wash, in: Capsule())
+        .contentShape(Capsule())
+      }
+      .help("Remember correction in Dictionary: " + mapping)
+      .accessibilityLabel("Remember correction: replace \(pair.original) with \(pair.replacement)")
+    } else if let message = session.correctionMessage {
+      Text(message).foregroundStyle(scheme.detail).help(message).frame(height: 23)
+    }
+  }
+
   private var recording: some View {
     let showEditor = (interactive && !compact) || liveText || session.hasEdits
     let expanded = showEditor || session.keysUnavailable
@@ -486,7 +512,7 @@ struct Overlay: View {
         VStack(alignment: .leading, spacing: 5) {
           if showEditor || interactive {
             if interactive {
-              TranscriptEditor(session: session, text: session.preview)
+              TranscriptEditor(session: session, text: session.preview, compactHeight: showingCorrection && session.keysUnavailable)
                 .allowsHitTesting(session.phase != .finishing)
                 .frame(maxWidth: .infinity)
                 .background(
@@ -504,6 +530,9 @@ struct Overlay: View {
             } else {
               transcript(follow: true)
             }
+          }
+          if showingCorrection {
+            correctionRow.font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(1)
           }
           if session.keysUnavailable {
             Text("Some shortcuts are unavailable. Use the buttons.")
