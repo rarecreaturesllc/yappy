@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.21</title>
+            <pubDate>Sun, 20 Dec 2026 06:54:51 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>37</sparkle:version>
+            <sparkle:shortVersionString>0.5.21</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Yappy now remembers how you spell names and phrases. Open Dictionary to add, search or edit replacements. You can also correct a phrase in the live recorder and click Remember to save it. Your dictionary stays on this Mac, even with History turned off.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.21/yappy-0.5.21.zip" length="4808816" type="application/octet-stream" sparkle:edSignature="+8hsLZQjYoTuJEQA9kiH/LnIv1/J3ESSz31LiU/K85jzjfvSA8akS1CHOiJX0qpJw1kvahIS40Lb4y/zjMJPBw=="/>
+        </item>
+        <item>
             <title>0.5.20</title>
             <pubDate>Sat, 19 Dec 2026 22:17:42 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[Submit on Return now works in compatible Google Chrome fields, including chat composers. The setting applies across Chrome, including the address bar. Wait for the filled paper plane to send with Return, or use Option-Space to insert without sending.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.19/yappy-0.5.19.zip" length="4658352" type="application/octet-stream" sparkle:edSignature="XNjIDrTD3g2DZoCwSAf1jUkMn6y4CbqQrTSMbpcXtidojKKsqirk6gU6dz+p4iYt2s2b81atr792++KWf8aNBQ=="/>
-        </item>
-        <item>
-            <title>0.5.18</title>
-            <pubDate>Sat, 19 Dec 2026 15:16:41 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>34</sparkle:version>
-            <sparkle:shortVersionString>0.5.18</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Dictation now reuses audio buffers when live text is off, reducing memory allocations during recording.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.18/yappy-0.5.18.zip" length="4657920" type="application/octet-stream" sparkle:edSignature="P1MgQvkVk37YXMdJTlM1CNooaycCCYXP97xEqG+bxPKkP5Pj+F67TtbXz9hu2YYReISn+Q6LjA0szgdWPl4YBg=="/>
         </item>
     </channel>
 </rss>
