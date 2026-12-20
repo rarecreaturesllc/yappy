@@ -502,7 +502,7 @@ struct SourceRegistration {
     }
   }
 
-  func deliver(_ text: String, manualRetry: Bool = false) async throws -> Outcome {
+  func deliver(_ text: String, manualRetry: Bool = false, field: AccessibleReturn? = nil) async throws -> Outcome {
     let token = ticket
     defer { if ticket == token { reset() } }
     try Task.checkCancellation()
@@ -581,6 +581,7 @@ struct SourceRegistration {
           controller.publication === observed else { return nil }
         guard Self.selected else { return .unavailable }
         guard controller.owns(observed) else { return nil }
+        if let field, !field.unchanged() { return .focusChanged }
         let result = controller.insert(text, into: id) {
           self.valid(target) && Self.selected && token == self.ticket && !Task.isCancelled
         }

@@ -1,8 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 # CI runs the native fixtures without packaging, speech synthesis or input registration.
 run_checks() {
+    swiftc -warnings-as-errors -O -target arm64-apple-macos26.0 Accessibility/Field.swift Tests/FieldChecks.swift -o "$work/check-field"
+    "$work/check-field"
     ./scripts/check-delivery.sh
     ./scripts/check-webkit.sh
 }
@@ -18,8 +22,6 @@ run_checks
 say -v Samantha -o .build/fixture.aiff 'Please schedule the meeting for Tuesday morning at ten. [[slnc 1400]] Remember to bring your laptop and your notes. [[slnc 1200]] Thank you for your help.'
 "$(swift build -c release --show-bin-path)/yappy" --test-audio -submitOnReturn YES .build/fixture.aiff
 # Run the sandboxed bundle from a temporary folder without registering an input source.
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 ditto -x -k .build/yappy.zip "$work"
 # The real input method may already be running. Its registered name and
 # sandbox are off limits to a test copy, even one launched outside Finder.

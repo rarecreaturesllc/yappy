@@ -78,7 +78,7 @@ import SwiftUI
   // Keep an eligible destination key from the start. Its input client can
   // then route letters to the draft and handle Return immediately after them.
   private func connectBeforeTyping(_ session: Session, in panel: RecorderPanel) -> Bool {
-    guard !triedEarlyConnection, !attemptedReturn, session.phase == .listening,
+    guard session.accessibleTarget == nil, !triedEarlyConnection, !attemptedReturn, session.phase == .listening,
       !session.returnPending, !session.returnArmed, !session.hasEdits, string.isEmpty,
       !hasMarkedText(), ReturnKey.canPrepare, panel.inputReady(),
       Insertion.shared.recordingTargetIsCurrent else { return false }
@@ -93,6 +93,7 @@ import SwiftUI
   // If the blank field could not connect, keep the local editor through a
   // typing burst and retry once there is a draft.
   private func prepareReturnIfNeeded(_ session: Session) {
+    guard session.accessibleTarget == nil else { return }
     if session.phase == .listening, !triedEarlyConnection, !session.hasDraftForReturn {
       // Leave SwiftUI's update pass before publishing the connection state.
       DispatchQueue.main.async { [weak self, weak session] in
@@ -139,6 +140,7 @@ import SwiftUI
     triedEarlyConnection = true
     if !string.isEmpty { attemptedReturn = true }
     focusedForRecording = true
+    session?.accessibleTarget = nil
     ReturnKey.shared.stop()
     window?.makeKey()
     window?.makeFirstResponder(self)
@@ -176,7 +178,12 @@ import SwiftUI
   override func doCommand(by selector: Selector) {
     switch selector {
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)):
-      session?.complete()
+      if let event = NSApp.currentEvent, event.type == .keyDown,
+        ReturnKey.isPlainReturn(event.keyCode, event.modifierFlags), !event.isARepeat {
+        session?.completeWithReturn()
+      } else {
+        session?.complete()
+      }
     case #selector(cancelOperation(_:)):
       session?.cancel()
     default: super.doCommand(by: selector)

@@ -232,6 +232,7 @@ private struct Preferences: View {
   @State private var login = SMAppService.mainApp.status
   @State private var loginError = ""
   @State private var automatic = false
+  @State private var trusted = false
 
   private var mode: GestureState.Mode { auto ? .auto : (hold ? .hold : .toggle) }
 
@@ -261,17 +262,28 @@ private struct Preferences: View {
       }
       .disabled(session.busy)
       .accessibilityElement(children: .contain).accessibilityLabel("Shortcut behavior")
-      Text(
-        session.shortcutIssue
-          ?? (submitOnReturn
-            ? "A filled plane means Return can send."
-            : mode.hint)
-      )
-      .foregroundStyle(session.shortcutIssue == nil ? scheme.detail : scheme.critical)
+      Group {
+        if let issue = session.shortcutIssue {
+          Text(issue).foregroundStyle(scheme.critical)
+        } else if submitOnReturn && !trusted {
+          Button("Enable Accessibility for Safari and more apps…") {
+            trusted = AccessibleReturn.trusted(prompt: true)
+            if !trusted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+              NSWorkspace.shared.open(url)
+            }
+          }
+          .buttonStyle(Pressable()).foregroundStyle(scheme.highlight)
+          .help("Allow yappy to verify the focused field and press Return after insertion.")
+        } else {
+          Text(submitOnReturn ? "Accessibility enabled. A filled plane means Return can send." : mode.hint)
+            .foregroundStyle(scheme.detail)
+        }
+      }
       .fixedSize(horizontal: false, vertical: true).padding(.top, 7).padding(.bottom, 6)
+      .onChange(of: submitOnReturn) { _, enabled in trusted = enabled && AccessibleReturn.trusted() }
       Setting("Submit on Return", symbol: "paperplane", $submitOnReturn)
         .help(
-          "Return can send or start a new line in compatible apps, including Google Chrome. Other browsers and the dictation shortcut only insert."
+          "Return can send a message or start a new line. The dictation shortcut only inserts."
         )
         .disabled(session.busy)
       Setting("Play sound on stop", symbol: "speaker.wave.2", $sounds)
@@ -321,6 +333,7 @@ private struct Preferences: View {
   }
 
   private func refresh() {
+    trusted = submitOnReturn && AccessibleReturn.trusted()
     login = SMAppService.mainApp.status
     automatic = updates?.updater.automaticallyChecksForUpdates ?? false
   }

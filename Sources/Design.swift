@@ -532,15 +532,15 @@ struct Overlay: View {
       } else {
         Waveform(meter: session.meter).overlay { if interactive { RecorderHandle() } }
       }
-      if submitOnReturn || session.returnPending || session.returnArmed {
-        Image(systemName: session.returnArmed ? "paperplane.fill" : "paperplane")
+      if submitOnReturn || session.returnPending || session.canSubmit {
+        Image(systemName: session.canSubmit ? "paperplane.fill" : "paperplane")
           .font(.system(size: 16, weight: .semibold))
           .frame(width: 20, height: 24).fixedSize().foregroundStyle(scheme.highlight)
           .contentTransition(.identity)
-          .accessibilityLabel(session.returnArmed ? "Submit on Return" :
+          .accessibilityLabel(session.canSubmit ? "Submit on Return" :
             (session.returnPending ? "Connecting for Return" : "Return only inserts"))
           .help(
-            session.returnArmed
+            session.canSubmit
               ? "Return also performs the field’s normal action. The checkmark only inserts."
               : "Return only inserts until the plane fills in.")
       }
