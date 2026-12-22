@@ -6,6 +6,22 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.22</title>
+            <pubDate>Mon, 21 Dec 2026 18:55:15 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>38</sparkle:version>
+            <sparkle:shortVersionString>0.5.22</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Press Return and yappy now sends your words, not just inserts them. Submit on Return is on by default; turn it off in Settings if Return should only insert. Option-Space and the checkmark still insert without sending.
+
+To send in Safari and other apps, allow yappy under Accessibility in System Settings. With that permission, yappy can also type your words into a focused text field when its input source can't connect. It presses Return only after the text is in, and tells you if it couldn't.
+
+If your microphone disconnects or transcription fails, the words heard so far now stay in the recorder.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.22/yappy-0.5.22.zip" length="4766987" type="application/octet-stream" sparkle:edSignature="RZPLlxaDLjkG/L6R3lg/y6PKIlSMe79rC9Y6jLDFCNLD8JodxkD3KR0kCG7YEBXwTBsPn69fp052OF7mMtPZBQ=="/>
+        </item>
+        <item>
             <title>0.5.21</title>
             <pubDate>Sun, 20 Dec 2026 06:54:51 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +44,6 @@
             <description sparkle:format="plain-text"><![CDATA[Submit on Return now supports Safari and more apps with optional Accessibility access. In Settings, turn on Submit on Return and enable Accessibility. On macOS 27, look under Privacy & Security → System & App Protection Override → Add → yappy. This optional permission allows full control of your Mac. Yappy checks the focused field and inserted text before pressing Return. Use Option-Space to insert without sending.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.20/yappy-0.5.20.zip" length="4700813" type="application/octet-stream" sparkle:edSignature="sHaw4aYI0t8wrrc4+1l6kd4+CDbP60rBhwlYtOWsoAuLPA03mFJB4uSc/ppzeYxkSPOKiQerVEj8YiK27ps6Aw=="/>
-        </item>
-        <item>
-            <title>0.5.19</title>
-            <pubDate>Sat, 19 Dec 2026 22:01:54 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>35</sparkle:version>
-            <sparkle:shortVersionString>0.5.19</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Submit on Return now works in compatible Google Chrome fields, including chat composers. The setting applies across Chrome, including the address bar. Wait for the filled paper plane to send with Return, or use Option-Space to insert without sending.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.19/yappy-0.5.19.zip" length="4658352" type="application/octet-stream" sparkle:edSignature="XNjIDrTD3g2DZoCwSAf1jUkMn6y4CbqQrTSMbpcXtidojKKsqirk6gU6dz+p4iYt2s2b81atr792++KWf8aNBQ=="/>
         </item>
     </channel>
 </rss>
