@@ -55,14 +55,19 @@ struct SourceRegistration {
     guard let observed = publication, owns(observed) else { return false }
     return YapCanReceiveReturn(client() ?? recipient, identifier) && owns(observed)
   }
-  func insert(_ text: String, into identifier: String, whileCurrent: () -> Bool = { true })
-    -> YapDelivery
+  func insert(_ text: String, into identifier: String, receipt: YapReceipt? = nil,
+              whileCurrent: () -> Bool = { true }) -> YapDelivery
   {
     guard let observed = publication, owns(observed) else { return .unavailable }
-    return YapInsert(client() ?? recipient, identifier, text) {
+    return YapInsertNoting(client() ?? recipient, identifier, text, receipt) {
       // Foreground/source checks can themselves pump a reactivation.
       whileCurrent() && self.owns(observed)
     }
+  }
+
+  func confirms(_ receipt: YapReceipt, in identifier: String) -> Bool {
+    guard let observed = publication, owns(observed) else { return false }
+    return YapConfirm(client() ?? recipient, identifier, receipt) && owns(observed)
   }
 
   // A failed proxy query can return after the same object acquired a new
@@ -138,6 +143,7 @@ struct SourceRegistration {
   private weak var lastPublication: YapController.Publication?
   private var reconnecting = false
   private var interrupted = false
+  private var delivering = false
   private var lastRepair: ContinuousClock.Instant?
   private let registration = SourceRegistration(
     url: Bundle.main.bundleURL,
@@ -166,7 +172,13 @@ struct SourceRegistration {
     if reconnecting && app == .current { return }
     ReturnKey.shared.switched(to: app)
     if app != lastRecipient { invalidateConnection() }
-    guard let target, app != target else { return }
+    guard let target else { return }
+    if app == target {
+      // A brief visit elsewhere while speaking shouldn't strand the draft.
+      // Never revive a delivery that lost its app partway through.
+      if !delivering { interrupted = false }
+      return
+    }
     interrupted = true
     if preparation != nil { endPreparation() }
   }
@@ -346,8 +358,12 @@ struct SourceRegistration {
     return false
   }
 
+  // From here on, leaving the app stops automatic delivery for good.
+  func endRecording() { delivering = true }
+
   func reset() {
     ticket += 1
+    delivering = false
     target = nil
     reconnecting = false
     endPreparation()
@@ -387,7 +403,15 @@ struct SourceRegistration {
   enum ConnectionStep: Equatable {
     case direct, handoff, register, cycleInPanel
 
-    static func plan(for id: String, manualRetry: Bool = false) -> [(step: Self, waitMS: Int)] {
+    static func plan(for id: String, manualRetry: Bool = false, assisted: Bool = false)
+      -> [(step: Self, waitMS: Int)]
+    {
+      // With Accessibility, a recognized field has a quicker second route.
+      // Skip the long reconnection that flashes focus away from the app.
+      if assisted {
+        return YapIsSafari(id) ? [(.direct, 65), (.register, 80), (.register, 80)]
+          : [(.direct, 12), (.handoff, 130)]
+      }
       // Activating the recovery panel flashes Safari's window and can
       // dismiss address suggestions. Keep keyboard focus in Safari.
       if YapIsSafari(id) {
@@ -502,8 +526,9 @@ struct SourceRegistration {
     }
   }
 
-  func deliver(_ text: String, manualRetry: Bool = false, field: AccessibleReturn? = nil) async throws -> Outcome {
+  func deliver(_ text: String, manualRetry: Bool = false, assisted: Bool = false) async throws -> Outcome {
     let token = ticket
+    delivering = true
     defer { if ticket == token { reset() } }
     try Task.checkCancellation()
     preparation?.cancel()
@@ -537,7 +562,8 @@ struct SourceRegistration {
       else { return .unavailable }
     }
     let safari = YapIsSafari(id)
-    attempts: for attempt in ConnectionStep.plan(for: id, manualRetry: manualRetry) {
+    let receipt = YapReceipt()
+    attempts: for attempt in ConnectionStep.plan(for: id, manualRetry: manualRetry, assisted: assisted) {
       try Task.checkCancellation()
       guard token == ticket, valid(target) else { break }
       switch attempt.step {
@@ -581,8 +607,7 @@ struct SourceRegistration {
           controller.publication === observed else { return nil }
         guard Self.selected else { return .unavailable }
         guard controller.owns(observed) else { return nil }
-        if let field, !field.unchanged() { return .focusChanged }
-        let result = controller.insert(text, into: id) {
+        let result = controller.insert(text, into: id, receipt: receipt) {
           self.valid(target) && Self.selected && token == self.ticket && !Task.isCancelled
         }
         controller.finishProbe(result, observed: observed, current: {
@@ -592,6 +617,18 @@ struct SourceRegistration {
           lastRecipient = target
         }
         return Self.deliveryOutcome(result, blocked: blocked(target))
+      }
+      if outcome == .uncertain, let controller = YapController.active, let observed = controller.publication {
+        // Give a slow editor time to publish the edit. This only reads.
+        for _ in 0..<20 {
+          try await Task.sleep(for: .milliseconds(12))
+          guard token == ticket, valid(target), controller.owns(observed) else { break }
+          if controller.confirms(receipt, in: id) {
+            lastPublication = observed
+            lastRecipient = target
+            return .inserted
+          }
+        }
       }
       if let outcome { return outcome }
     }
@@ -665,6 +702,14 @@ struct SourceRegistration {
   var recordingTargetIsCurrent: Bool {
     guard let target, target != .current else { return false }
     return valid(target)
+  }
+
+  // Keys pass through the user's own input source. Letters meant for a
+  // field could start a composition in Pinyin or Kotoeri.
+  static var typable: Bool {
+    guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+      let value = TISGetInputSourceProperty(current, kTISPropertyInputSourceType) else { return false }
+    return Unmanaged<CFString>.fromOpaque(value).takeUnretainedValue() == kTISTypeKeyboardLayout
   }
 
   private func valid(_ app: NSRunningApplication) -> Bool {

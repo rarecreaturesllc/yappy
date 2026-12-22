@@ -3,29 +3,46 @@ import AppKit
 final class Service: NSObject, AccessibilityProtocol {
   private var field: Field?
 
+  private func target(_ pid: Int32) -> Field? {
+    guard AXIsProcessTrusted() else { return nil }
+    if let field, field.pid == pid { return field }
+    field = Field(pid: pid)
+    return field
+  }
+
   func trust(_ prompt: Bool, reply: @escaping (Bool) -> Void) {
     reply(AXIsProcessTrustedWithOptions(
       [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary))
   }
 
   func capture(_ pid: Int32, reply: @escaping (Bool) -> Void) {
-    field = AXIsProcessTrusted() ? Field(pid: pid) : nil
-    reply(field != nil)
-  }
-
-  func unchanged(reply: @escaping (Bool) -> Void) {
-    reply(AXIsProcessTrusted() && field?.unchanged() == true)
-  }
-
-  func insert(_ text: String, reply: @escaping (Bool) -> Void) {
-    reply(AXIsProcessTrusted() && field?.insertIfSupported(text: text) == true)
-  }
-
-  func send(_ text: String, reply: @escaping (Bool) -> Void) {
-    let target = field
     field = nil
-    reply(AXIsProcessTrusted() && target?.send(text: text) == true)
+    reply(target(pid) != nil)
   }
+
+  func prepare(_ pid: Int32, text: String, wake: Bool, reply: @escaping (Int, String) -> Void) {
+    guard let field = target(pid) else { return reply(FieldFocus.denied.rawValue, text) }
+    let focus = field.prepare(wake: wake)
+    reply(focus.rawValue, field.spaced(text))
+  }
+
+  func insert(_ pid: Int32, text: String, before limit: Double, reply: @escaping (Int) -> Void) {
+    reply((target(pid)?.insert(text, before: limit) ?? .unsupported).rawValue)
+  }
+
+  func type(_ pid: Int32, text: String, before limit: Double, reply: @escaping (Bool) -> Void) {
+    reply(target(pid)?.type(text, before: limit) == true)
+  }
+
+  func landed(_ pid: Int32, text: String, reply: @escaping (Int) -> Void) {
+    reply((target(pid)?.landed(text) ?? .unsupported).rawValue)
+  }
+
+  func send(_ pid: Int32, before limit: Double, reply: @escaping (Bool) -> Void) {
+    reply(target(pid)?.send(before: limit) == true)
+  }
+
+  func finish() { field = nil }
 }
 
 final class Listener: NSObject, NSXPCListenerDelegate {

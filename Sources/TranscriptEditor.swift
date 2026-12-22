@@ -140,7 +140,6 @@ import SwiftUI
     triedEarlyConnection = true
     if !string.isEmpty { attemptedReturn = true }
     focusedForRecording = true
-    session?.accessibleTarget = nil
     ReturnKey.shared.stop()
     window?.makeKey()
     window?.makeFirstResponder(self)

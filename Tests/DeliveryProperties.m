@@ -332,6 +332,29 @@ int main(void) {
         }
         printf("%d violations across 20 shared-prefix selection checks\n", changed);
         failures += changed;
+        // An editor in another process can publish the edit after the write returns.
+        int late = 0;
+        for (NSString *text in @[@"word", @" two words", @"🐶", @"é"]) {
+            MovingEditor *editor = [MovingEditor new];
+            editor.switchAt = NSUIntegerMax;
+            editor.end = 0;
+            editor.reject = YES;
+            editor.initial = @"";
+            YapReceipt *receipt = [YapReceipt new];
+            if (YapInsertNoting(editor, @"editor", text, receipt, ^BOOL { return YES; }) != YapDeliveryUncertain) late++;
+            if (YapConfirm(editor, @"editor", receipt)) late++;
+            NSString *written = receipt.text;
+            editor.end = written.length;
+            editor.echo = [written stringByReplacingOccurrencesOfString:@" " withString:@"\u00a0"];
+            if (!YapConfirm(editor, @"editor", receipt) || YapConfirm(editor, @"other", receipt)) late++;
+            editor.echo = [@"" stringByPaddingToLength:written.length withString:@"x" startingAtIndex:0];
+            if (YapConfirm(editor, @"editor", receipt)) late++;
+            editor.echo = written;
+            editor.end = written.length + 1;
+            if (YapConfirm(editor, @"editor", receipt) || editor.commits != 1) late++;
+        }
+        printf("%d violations across 20 late read-only confirmations\n", late);
+        failures += late;
         printf("%d violations across identity changes and clipped edits\n", failures);
         return failures != 0;
     }

@@ -5,14 +5,18 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # CI runs the native fixtures without packaging, speech synthesis or input registration.
 run_checks() {
-    swiftc -warnings-as-errors -O -target arm64-apple-macos26.0 Accessibility/Field.swift Tests/FieldChecks.swift -o "$work/check-field"
+    swiftc -warnings-as-errors -O -target arm64-apple-macos26.0 Accessibility/Field.swift Sources/AccessibilityProtocol.swift Tests/FieldChecks.swift -o "$work/check-field"
     "$work/check-field"
+    # The helper is built outside the package, so compile it here as well.
+    swiftc -module-name YappyAccessibility -swift-version 5 -typecheck -target arm64-apple-macos26.0 \
+        Accessibility/*.swift Sources/AccessibilityProtocol.swift
     ./scripts/check-delivery.sh
     ./scripts/check-webkit.sh
 }
 if [[ "${1:-}" == "--ci" ]]; then
     swift build --disable-automatic-resolution
     "$(swift build --show-bin-path)/yappy" --check-audio
+    "$(swift build --show-bin-path)/yappy" --check-delivery
     run_checks
     exit 0
 fi
@@ -39,3 +43,4 @@ sed "s/com.rarecreaturesllc.inputmethod.yap/${identity}/g" yappy.entitlements > 
 codesign --force --sign - --entitlements "$work/check.entitlements" "$app"
 codesign --verify --strict --deep "$app"
 "$app/Contents/MacOS/yappy" --check-input
+"$app/Contents/MacOS/yappy" --check-delivery

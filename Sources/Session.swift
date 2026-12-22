@@ -179,7 +179,9 @@ struct DictationDraft {
   @Published var returnPending = false
   @Published var returnArmed = false
   @Published var accessibleTarget: AccessibleReturn?
-  var canSubmit: Bool { returnArmed || accessibleTarget != nil }
+  var canSubmit: Bool {
+    returnArmed || (accessibleTarget != nil && UserDefaults.standard.bool(forKey: ReturnKey.setting))
+  }
   var returnReleased: () -> Bool = { true }
   private var requestedReturn = false
   var history: History? {
@@ -196,6 +198,7 @@ struct DictationDraft {
     }
   }
   var showSetup: () -> Void = {}
+  var showSettings: () -> Void = {}
   var gesture = GestureState()
   var holdMode: Bool { UserDefaults.standard.bool(forKey: "hold") }
   var autoMode: Bool { UserDefaults.standard.bool(forKey: "adaptiveHold") }
@@ -230,7 +233,7 @@ struct DictationDraft {
 
   func completeWithReturn() {
     guard phase == .listening || phase == .preparing else { return }
-    requestedReturn = accessibleTarget != nil
+    requestedReturn = UserDefaults.standard.bool(forKey: ReturnKey.setting)
     complete()
   }
 
@@ -297,6 +300,7 @@ struct DictationDraft {
 
   func cancel(preservingPress: Bool = false) {
     accessibleTarget = nil
+    AccessibleReturn.release()
     requestedReturn = false
     startupRetry = nil
     finishAfterStartup = false
@@ -335,7 +339,7 @@ struct DictationDraft {
     cancel()
     if let voice = error as? VoiceError {
       switch voice {
-      case .microphone, .device:
+      case .microphone, .device, .silent:
         recoveryAction = "Settings"
         let link =
           voice == .microphone
@@ -354,6 +358,23 @@ struct DictationDraft {
     }
     notice = error.localizedDescription
     phase = .error
+  }
+
+  // Words already on screen outlive a failure. They wait for Retry and are
+  // never inserted or sent on their own, since the end may be missing.
+  private func failKeepingDraft(_ error: Error, final: String = "") {
+    let text = (final.isEmpty ? draft.text : final).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return fail(error) }
+    stageFinal(text)
+    saveFinal()
+    cancel()
+    keepForRetry(text, notice: "\(error.localizedDescription) Check these words before inserting.")
+  }
+
+  private func keepForRetry(_ text: String, notice message: String) {
+    preview = text
+    notice = message
+    phase = .retry
   }
 
   private func begin() {
@@ -379,13 +400,15 @@ struct DictationDraft {
         }
         try Task.checkCancellation()
         let liveText = !UserDefaults.standard.bool(forKey: "compact")
+        // Load a model that was released while idle as the microphone opens.
+        warmModel()
         let capture = Capture(preview: liveText)
         current = capture
         try capture.start { [weak self = self] value in
           DispatchQueue.main.async {
             guard let self, token == self.generation, self.phase == .listening else { return }
             if value < 0 {
-              self.fail(VoiceError.audio)
+              self.failKeepingDraft(VoiceError.audio)
               return
             }
             if !self.heardAudio, value >= 0.18 {
@@ -404,7 +427,7 @@ struct DictationDraft {
         ) { [weak self = self] _ in
           Task { @MainActor in
             if self?.generation == token && self?.phase == .listening {
-              self?.fail(VoiceError.audio)
+              self?.finish(interrupted: true)
             }
           }
         }
@@ -416,7 +439,6 @@ struct DictationDraft {
           finish()
           return
         }
-        warmModel()
         if liveText {
           startPreview(capture)
         } else {
@@ -531,11 +553,13 @@ struct DictationDraft {
   }
 
   @discardableResult
-  private func finish(submitting submit: ((String) -> Insertion.Outcome)? = nil) -> Bool {
+  private func finish(
+    submitting submit: ((String) -> Insertion.Outcome)? = nil, interrupted: Bool = false
+  ) -> Bool {
     guard let capture = current, phase == .listening else { return false }
-    let target = requestedReturn ? accessibleTarget : nil
+    let target = accessibleTarget
+    let send = requestedReturn || submit != nil
     requestedReturn = false
-    accessibleTarget = nil
     endEditing()
     let reader = self.reader
     let token = generation
@@ -544,18 +568,27 @@ struct DictationDraft {
     observer = nil
     deadline?.cancel()
     capture.stop()
-    if submit == nil { Insertion.shared.prepareForDelivery() }
-    if UserDefaults.standard.bool(forKey: "sounds") { NSSound(named: "Pop")?.play() }
+    Insertion.shared.endRecording()
+    if submit == nil && !interrupted { Insertion.shared.prepareForDelivery() }
+    if UserDefaults.standard.bool(forKey: "sounds") { Task { NSSound(named: "Pop")?.play() } }
     deadline = Task {
       try? await Task.sleep(for: .seconds(60))
-      if !Task.isCancelled && generation == token { fail(VoiceError.audio) }
+      if !Task.isCancelled && generation == token {
+        // Don't hand the next recording a model that may be stuck.
+        warmup = nil
+        failKeepingDraft(VoiceError.audio)
+        await model.unload()
+      }
     }
     let audio: [Float]
     do {
       audio = try capture.audio()
-      guard !audio.isEmpty || draft.edited else { throw NoSpeech() }
+      guard !audio.isEmpty || draft.edited else {
+        let seconds = startedAt.map { Date().timeIntervalSince($0) } ?? 0
+        throw seconds >= 1 ? VoiceError.silent : NoSpeech()
+      }
     } catch {
-      fail(error)
+      failKeepingDraft(error)
       return false
     }
     func commitReturn(_ words: String, using submit: (String) -> Insertion.Outcome) -> Bool {
@@ -599,8 +632,8 @@ struct DictationDraft {
       return commitReturn(words, using: submit)
     }
     operation = Task {
+      var text = ""
       do {
-        var text = ""
         do {
           text = try await withTaskCancellationHandler {
             try await decode.value
@@ -610,6 +643,7 @@ struct DictationDraft {
         } catch {
           guard token == generation else { return }
           warmup = nil
+          await model.unload()
         }
         guard token == generation else { return }
         if text.isEmpty && !audio.isEmpty {
@@ -640,8 +674,15 @@ struct DictationDraft {
         self.reader = nil
         stageFinal(text)
         if !UserDefaults.standard.bool(forKey: "compact") { preview = text }
-        try await insert(text, token: token, target: target)
-      } catch { if token == generation { fail(error) } }
+        if interrupted {
+          saveFinal()
+          let words = text
+          cancel()
+          keepForRetry(words, notice: "Your microphone changed. Check these words, then insert.")
+          return
+        }
+        try await insert(text, token: token, target: target, send: send)
+      } catch { if token == generation { failKeepingDraft(error, final: text) } }
     }
     return false
   }
@@ -689,43 +730,52 @@ struct DictationDraft {
     guard phase == .retry, !preview.isEmpty else { return }
     let token = generation
     let text = preview
-    let captured = Insertion.ManualTarget.snapshot(Insertion.shared.captureTarget())
+    let destination = Insertion.shared.captureTarget()
+    let captured = Insertion.ManualTarget.snapshot(destination)
     guard Insertion.ManualTarget.matches(displayed, captured) else {
       Insertion.shared.reset()
       return
     }
+    let field = AccessibleReturn.capture(destination)
     phase = .finishing
     notice = ""
     operation = Task {
       do {
-        try await insert(text, token: token, manualRetry: retryTitle == "Retry")
-      } catch { if token == generation { fail(error) } }
+        try await insert(text, token: token, manualRetry: retryTitle == "Retry", target: field)
+      } catch { if token == generation { failKeepingDraft(error, final: text) } }
     }
   }
 
   private func insert(
-    _ text: String, token: Int, manualRetry: Bool = false, target: AccessibleReturn? = nil
+    _ text: String, token: Int, manualRetry: Bool = false, target: FieldAgent? = nil, send: Bool = false
   ) async throws {
-    var outcome = try await Insertion.shared.deliver(text, manualRetry: manualRetry, field: target)
-    guard token == generation, phase == .finishing else { return }
-    if let target, !Task.isCancelled, UserDefaults.standard.bool(forKey: ReturnKey.setting) {
-      // Only a missing input connection permits a second delivery route.
-      // Ambiguous writes are never retried.
-      if case .noConnection = outcome, target.unchanged() {
-        outcome = target.insert(text) ? .inserted : .uncertain
-      }
-      if outcome == .inserted {
-        for _ in 0..<45 where !returnReleased() { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(35))
-        guard token == generation, phase == .finishing else { return }
-        if returnReleased(), UserDefaults.standard.bool(forKey: ReturnKey.setting) {
-          _ = target.send(text)
-        }
-      }
+    let result = try await Delivery.run(
+      text, send: send, field: target, typable: { Insertion.typable }, released: returnReleased,
+      current: { token == self.generation && self.phase == .finishing && !Task.isCancelled }
+    ) { assisted in
+      try await Insertion.shared.deliver(text, manualRetry: manualRetry, assisted: assisted)
     }
-    guard token == generation else { return }
+    guard token == generation, phase == .finishing else { return }
+    AccessibleReturn.release()
     saveFinal()
-    completeInsertion(outcome, text: text)
+    completeInsertion(result.outcome, text: text)
+    guard send, result.outcome == .inserted, !result.sent, phase == .ready else { return }
+    let after = generation
+    let allowed = target != nil ? true : await AccessibleReturn.refreshTrust()
+    guard after == generation, phase == .ready else { return }
+    explainUnsent(allowed: allowed)
+  }
+
+  // Text that lands without being sent must never look like a sent message.
+  private func explainUnsent(allowed: Bool) {
+    if !allowed {
+      recoveryAction = "Settings"
+      recover = showSettings
+    }
+    notice = allowed
+      ? "Your text is in, but Return didn’t reach the field. Press Return to send it."
+      : "Your text is in, but not sent. Turn on Accessibility in Settings so Return can send it."
+    phase = .error
   }
 
   func completeInsertion(_ outcome: Insertion.Outcome, text: String) {

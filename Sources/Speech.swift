@@ -5,7 +5,7 @@ import Speech
 import Synchronization
 
 enum VoiceError: LocalizedError {
-  case microphone, language, device, audio, missing
+  case microphone, language, device, audio, missing, silent
   var errorDescription: String? {
     switch self {
     case .microphone:
@@ -13,6 +13,7 @@ enum VoiceError: LocalizedError {
     case .language: "US English speech recognition is unavailable on this Mac."
     case .device: "No input available. Check your microphone in Sound settings."
     case .audio: "Audio was interrupted. Check your input and try again."
+    case .silent: "Your microphone is silent. Check the input device and its mute switch."
     case .missing: "Download Parakeet V3 again to resume dictation."
     }
   }
@@ -84,6 +85,9 @@ actor SecondPass {
     }
     try Task.checkCancellation()
     model = AsrManager(models: models)
+    // The first inference after a load is slower. Spend it on silence, not on
+    // the first dictation. Its result is discarded and a failure changes nothing.
+    _ = try? await decode([Float](repeating: 0, count: DictationAudio.rate))
   }
   func decode(_ samples: [Float]) async throws -> String {
     try Task.checkCancellation()

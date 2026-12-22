@@ -55,6 +55,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     if CommandLine.arguments.dropFirst() == ["--check-accessibility-service"] {
       exit(AccessibleReturn.checkService() ? 0 : 1)
     }
+    if CommandLine.arguments.dropFirst() == ["--check-delivery"] {
+      Task {
+        do { try await DeliveryChecks.run(); exit(0) } catch { print(error); exit(1) }
+      }
+      return
+    }
     if CommandLine.arguments.contains("--render") {
       render()
       exit(0)
@@ -90,6 +96,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       }
       return
     }
+    UserDefaults.standard.register(defaults: [ReturnKey.setting: true])
     (Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system)
       .apply()
     Insertion.shared.start()
@@ -102,7 +109,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     NSApp.mainMenu = mainMenu()
     session.history = history
     session.warmModel()
+    Task { await AccessibleReturn.refreshTrust() }
     session.showSetup = { [weak self] in self?.show() }
+    session.showSettings = { [weak self] in self?.settings() }
     session.showInsertion = { [weak self] in self?.insertion() }
     session.hideDashboard = { [weak self] in self?.hideDashboard() }
     session.retryShortcut = { [weak self] in self?.register() }

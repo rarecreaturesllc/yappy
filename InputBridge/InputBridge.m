@@ -115,7 +115,39 @@ static BOOL YapSelectionSample(id<IMKTextInput> client, NSRange selection, unich
     return YES;
 }
 
+@implementation YapReceipt
+@end
+
+// Web editors store a space at the edge of a line as a nonbreaking space.
+static BOOL YapSameText(NSString *echo, NSString *text) {
+    if (echo.length != text.length) return NO;
+    if ([echo isEqualToString:text]) return YES;
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar a = [echo characterAtIndex:i], b = [text characterAtIndex:i];
+        if (a != b && !(a == 0xA0 && b == ' ')) return NO;
+    }
+    return YES;
+}
+
+BOOL YapConfirm(id obj, NSString *target, YapReceipt *receipt) {
+    id<IMKTextInput> client = obj;
+    @try {
+        NSString *text = receipt.text;
+        if (!client || !text.length || ![[client bundleIdentifier] isEqualToString:target]) return NO;
+        NSRange after = NSMakeRange(NSMaxRange(receipt.range), 0);
+        return NSEqualRanges([client selectedRange], after) &&
+            YapSameText([client attributedSubstringFromRange:receipt.range].string, text) &&
+            !YapHasComposition([client markedRange]) && NSEqualRanges([client selectedRange], after) &&
+            [[client bundleIdentifier] isEqualToString:target];
+    } @catch (NSException *exception) { return NO; }
+}
+
 YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAPE ^mayCommit)(void)) {
+    return YapInsertNoting(obj, target, text, nil, mayCommit);
+}
+
+YapDelivery YapInsertNoting(id obj, NSString *target, NSString *text, YapReceipt *receipt,
+                            BOOL (NS_NOESCAPE ^mayCommit)(void)) {
     id<IMKTextInput> client = obj;
     BOOL sent = NO;
     @try {
@@ -150,6 +182,8 @@ YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAP
         }
         if (!recheck()) return denied;
         if (text.length >= NSNotFound - caret.location) return YapDeliveryNoCaret;
+        receipt.range = NSMakeRange(caret.location, text.length);
+        receipt.text = text;
         sent = YES;
         [client insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
         // Any editor can silently reject or clip input. Keep the transcript
@@ -165,7 +199,7 @@ YapDelivery YapInsert(id obj, NSString *target, NSString *text, BOOL (NS_NOESCAP
         NSRange inserted = NSMakeRange(caret.location, text.length);
         NSString *echo = [client attributedSubstringFromRange:inserted].string;
         // Reading the echo can switch clients or start a marked-text session.
-        if (![echo isEqualToString:text] || !mayCommit() ||
+        if (!YapSameText(echo, text) || !mayCommit() ||
             YapHasComposition([client markedRange]) || !NSEqualRanges([client selectedRange], after) ||
             ![[client bundleIdentifier] isEqualToString:target] || !mayCommit())
             return YapDeliveryUncertain;

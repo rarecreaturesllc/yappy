@@ -270,10 +270,12 @@ private struct Preferences: View {
         if let issue = session.shortcutIssue {
           Text(issue).foregroundStyle(scheme.critical)
         } else if submitOnReturn && !trusted {
-          Button("Enable Accessibility for Safari and more apps…") {
-            trusted = AccessibleReturn.trusted(prompt: true)
-            if !trusted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-              NSWorkspace.shared.open(url)
+          Button("Allow Accessibility so Return can always send…") {
+            Task {
+              trusted = await AccessibleReturn.refreshTrust(prompt: true)
+              if !trusted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+              }
             }
           }
           .buttonStyle(Pressable()).foregroundStyle(scheme.highlight)
@@ -284,7 +286,9 @@ private struct Preferences: View {
         }
       }
       .fixedSize(horizontal: false, vertical: true).padding(.top, 7).padding(.bottom, 6)
-      .onChange(of: submitOnReturn) { _, enabled in trusted = enabled && AccessibleReturn.trusted() }
+      .onChange(of: submitOnReturn) { _, enabled in 
+        trusted = enabled && AccessibleReturn.isTrusted
+      }
       Setting("Submit on Return", symbol: "paperplane", $submitOnReturn)
         .help(
           "Return can send a message or start a new line. The dictation shortcut only inserts."
@@ -337,7 +341,8 @@ private struct Preferences: View {
   }
 
   private func refresh() {
-    trusted = submitOnReturn && AccessibleReturn.trusted()
+    trusted = AccessibleReturn.isTrusted
+    Task { trusted = await AccessibleReturn.refreshTrust() }
     login = SMAppService.mainApp.status
     automatic = updates?.updater.automaticallyChecksForUpdates ?? false
   }
@@ -436,7 +441,7 @@ private struct InsertionPage: View {
       detail(
         "Direct to your cursor", symbol: "character.cursor.ibeam",
         text:
-          "yappy ignores ordinary keystrokes and leaves your clipboard alone. It works without Accessibility or Input Monitoring access."
+          "yappy ignores ordinary keystrokes and leaves your clipboard alone. Accessibility adds a second route and lets Return send."
       )
       detail(
         "If your text doesn’t appear", symbol: "arrow.clockwise",
