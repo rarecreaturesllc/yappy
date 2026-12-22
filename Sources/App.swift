@@ -45,6 +45,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   var window: NSWindow!
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    if CommandLine.arguments.dropFirst() == ["--check-accessibility-service"] {
+      exit(AccessibleReturn.checkService() ? 0 : 1)
+    }
     if CommandLine.arguments.contains("--render") {
       render()
       exit(0)
@@ -111,6 +114,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         self.motion.update(level: levels.last ?? 0)
       else { return }
       self.item.button?.image = self.dogs[self.motion.frame]
+    }
+    session.returnReleased = { [weak self] in
+      guard let self else { return false }
+      return self.temporary[2] == nil && self.temporary[3] == nil
     }
     panel = RecorderPanel(session: session)
     ReturnKey.shared.changed = { [weak self] in self?.updateTemporaryKeys() }
@@ -206,7 +213,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
       if !Task.isCancelled { self?.releaseKey(id) }
     }
     switch id {
-    case 2, 3: session.complete()
+    case 2, 3: session.completeWithReturn()
     case 4: session.cancel()
     default: break
     }

@@ -74,33 +74,9 @@ private struct Transcripts: View {
         $0.text.localizedStandardContains(term)
       }
     VStack(spacing: 11) {
-      HStack(spacing: 7) {
-        Button {
-          searching = true
-        } label: {
-          Image(systemName: "magnifyingglass")
-        }
-        .accessibilityLabel("Search transcripts").keyboardShortcut("f", modifiers: .command)
-        TextField("Search transcripts", text: $query).textFieldStyle(.plain).focused($searching)
-          .onExitCommand {
-            if query.isEmpty { searching = false } else { query = "" }
-          }
-        if !query.isEmpty {
-          Text("\(matches.count) of \(history.entries.count)")
-            .font(.caption).monospacedDigit().foregroundStyle(scheme.detail)
-          Button {
-            query = ""
-            searching = true
-          } label: {
-            Image(systemName: "xmark.circle.fill")
-          }.accessibilityLabel("Clear search")
-        }
-      }
-      .buttonStyle(Pressable()).padding(.horizontal, 10).frame(height: 33)
-      .background(scheme.raised, in: RoundedRectangle(cornerRadius: 10))
-      .overlay(
-        RoundedRectangle(cornerRadius: 10).strokeBorder(
-          searching ? scheme.highlight : scheme.hairline, lineWidth: searching ? 2 : 1))
+      SearchField(
+        query: $query, searching: $searching, title: "Search transcripts",
+        count: "\(matches.count) of \(history.entries.count)")
       if matches.isEmpty {
         VStack(spacing: 9) {
           Spacer()

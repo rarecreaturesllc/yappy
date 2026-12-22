@@ -5,12 +5,14 @@ import SwiftUI
 enum Page: String, CaseIterable {
   case home = "Dictation"
   case insertion = "Insertion"
+  case dictionary = "Dictionary"
   case history = "History"
   case settings = "Settings"
   var icon: String {
     switch self {
     case .home: "waveform"
     case .insertion: "character.cursor.ibeam"
+    case .dictionary: "book.closed"
     case .history: "clock.arrow.circlepath"
     case .settings: "slider.horizontal.3"
     }
@@ -27,6 +29,7 @@ struct Dashboard: View {
   let history: History
   @ObservedObject var navigation: Navigation
   let updates: SPUStandardUpdaterController?
+  var dictionary: PersonalDictionary = .shared
 
   var body: some View {
     HStack(spacing: 0) {
@@ -35,6 +38,7 @@ struct Dashboard: View {
         switch navigation.page {
         case .home: Home(session: session)
         case .insertion: InsertionPage(session: session)
+        case .dictionary: DictionaryPage(dictionary: dictionary)
         case .history: HistoryPage(history: history, session: session)
         case .settings:
           Preferences(session: session, updates: updates) { navigation.page = .history }
@@ -232,6 +236,7 @@ private struct Preferences: View {
   @State private var login = SMAppService.mainApp.status
   @State private var loginError = ""
   @State private var automatic = false
+  @State private var trusted = false
 
   private var mode: GestureState.Mode { auto ? .auto : (hold ? .hold : .toggle) }
 
@@ -261,17 +266,28 @@ private struct Preferences: View {
       }
       .disabled(session.busy)
       .accessibilityElement(children: .contain).accessibilityLabel("Shortcut behavior")
-      Text(
-        session.shortcutIssue
-          ?? (submitOnReturn
-            ? "A filled plane means Return can send."
-            : mode.hint)
-      )
-      .foregroundStyle(session.shortcutIssue == nil ? scheme.detail : scheme.critical)
+      Group {
+        if let issue = session.shortcutIssue {
+          Text(issue).foregroundStyle(scheme.critical)
+        } else if submitOnReturn && !trusted {
+          Button("Enable Accessibility for Safari and more apps…") {
+            trusted = AccessibleReturn.trusted(prompt: true)
+            if !trusted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+              NSWorkspace.shared.open(url)
+            }
+          }
+          .buttonStyle(Pressable()).foregroundStyle(scheme.highlight)
+          .help("Allow yappy to verify the focused field and press Return after insertion.")
+        } else {
+          Text(submitOnReturn ? "Accessibility enabled. A filled plane means Return can send." : mode.hint)
+            .foregroundStyle(scheme.detail)
+        }
+      }
       .fixedSize(horizontal: false, vertical: true).padding(.top, 7).padding(.bottom, 6)
+      .onChange(of: submitOnReturn) { _, enabled in trusted = enabled && AccessibleReturn.trusted() }
       Setting("Submit on Return", symbol: "paperplane", $submitOnReturn)
         .help(
-          "Return can send a message or start a new line in compatible apps. Browsers and the dictation shortcut only insert."
+          "Return can send a message or start a new line. The dictation shortcut only inserts."
         )
         .disabled(session.busy)
       Setting("Play sound on stop", symbol: "speaker.wave.2", $sounds)
@@ -321,6 +337,7 @@ private struct Preferences: View {
   }
 
   private func refresh() {
+    trusted = submitOnReturn && AccessibleReturn.trusted()
     login = SMAppService.mainApp.status
     automatic = updates?.updater.automaticallyChecksForUpdates ?? false
   }

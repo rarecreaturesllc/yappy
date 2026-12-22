@@ -9,6 +9,8 @@ say -v Samantha -o .build/fixture.aiff 'Please schedule the meeting for Tuesday 
 # Run the sandboxed bundle from a temporary folder without registering an input source.
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+swiftc -warnings-as-errors -O -target arm64-apple-macos26.0 Accessibility/Field.swift Tests/FieldChecks.swift -o "$work/check-field"
+"$work/check-field"
 ditto -x -k .build/yappy.zip "$work"
 # The real input method may already be running. Its registered name and
 # sandbox are off limits to a test copy, even one launched outside Finder.

@@ -119,6 +119,40 @@ struct Pressable: ButtonStyle {
   }
 }
 
+struct SearchField: View {
+  @Environment(\.colorScheme) private var scheme
+  @Binding var query: String
+  @FocusState.Binding var searching: Bool
+  let title: LocalizedStringKey
+  var count: String? = nil
+
+  var body: some View {
+    HStack(spacing: 7) {
+      Button { searching = true } label: { Image(systemName: "magnifyingglass") }
+        .keyboardShortcut("f", modifiers: .command).accessibilityLabel(title)
+      TextField(title, text: $query).textFieldStyle(.plain).focused($searching)
+        .onExitCommand {
+          if query.isEmpty { searching = false } else { query = "" }
+        }
+      if !query.isEmpty {
+        if let count {
+          Text(count).font(.caption).monospacedDigit().foregroundStyle(scheme.detail)
+        }
+        Button {
+          query = ""
+          searching = true
+        } label: { Image(systemName: "xmark.circle.fill") }
+          .accessibilityLabel("Clear search")
+      }
+    }
+    .buttonStyle(Pressable()).padding(.horizontal, 10).frame(height: 33)
+    .background(scheme.raised, in: RoundedRectangle(cornerRadius: 10))
+    .overlay(
+      RoundedRectangle(cornerRadius: 10).strokeBorder(
+        searching ? scheme.highlight : scheme.hairline, lineWidth: searching ? 2 : 1))
+  }
+}
+
 private struct Cap: View {
   @Environment(\.colorScheme) private var scheme
   let key: String
@@ -477,6 +511,32 @@ struct Overlay: View {
     .frame(width: 414, height: 174, alignment: top ? .top : .bottom)
   }
 
+  private var showingCorrection: Bool {
+    session.phase == .listening && (session.correction != nil || session.correctionMessage != nil)
+  }
+
+  @ViewBuilder private var correctionRow: some View {
+    if let pair = session.correction {
+      let mapping = "\(pair.original) → \(pair.replacement)"
+      Button {
+        session.remember(pair)
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "book.closed")
+          Text("Remember").fixedSize()
+          Text(mapping).truncationMode(.middle).foregroundStyle(scheme.text)
+        }
+        .padding(.horizontal, 9).frame(height: 23)
+        .foregroundStyle(scheme.highlight).background(scheme.wash, in: Capsule())
+        .contentShape(Capsule())
+      }
+      .help("Remember correction in Dictionary: " + mapping)
+      .accessibilityLabel("Remember correction: replace \(pair.original) with \(pair.replacement)")
+    } else if let message = session.correctionMessage {
+      Text(message).foregroundStyle(scheme.detail).help(message).frame(height: 23)
+    }
+  }
+
   private var recording: some View {
     let showEditor = (interactive && !compact) || liveText || session.hasEdits
     let expanded = showEditor || session.keysUnavailable
@@ -486,7 +546,7 @@ struct Overlay: View {
         VStack(alignment: .leading, spacing: 5) {
           if showEditor || interactive {
             if interactive {
-              TranscriptEditor(session: session, text: session.preview)
+              TranscriptEditor(session: session, text: session.preview, compactHeight: showingCorrection && session.keysUnavailable)
                 .allowsHitTesting(session.phase != .finishing)
                 .frame(maxWidth: .infinity)
                 .background(
@@ -505,6 +565,9 @@ struct Overlay: View {
               transcript(follow: true)
             }
           }
+          if showingCorrection {
+            correctionRow.font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(1)
+          }
           if session.keysUnavailable {
             Text("Some shortcuts are unavailable. Use the buttons.")
               .font(.system(size: 12, weight: .medium)).foregroundStyle(scheme.detail)
@@ -517,6 +580,7 @@ struct Overlay: View {
       if !top { controls }
     }
     .padding(8).frame(width: expanded ? 390 : 326)
+    .background { if interactive { RecorderHandle() } }
   }
 
   private var controls: some View {
@@ -524,31 +588,35 @@ struct Overlay: View {
     let finishing = session.phase == .finishing
     return HStack(spacing: 9) {
       dismiss(listening ? "Discard recording" : "Cancel")
-      RecorderBrand().overlay { if interactive { RecorderHandle() } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(listening || finishing ? "yappy" : "yappy, waiting for microphone")
-      if finishing && session.queued {
-        Text("Next queued").frame(maxWidth: .infinity)
-      } else {
-        Waveform(meter: session.meter).overlay { if interactive { RecorderHandle() } }
+      HStack(spacing: 9) {
+        RecorderBrand()
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(listening || finishing ? "yappy" : "yappy, waiting for microphone")
+        if finishing && session.queued {
+          Text("Next queued").frame(maxWidth: .infinity)
+        } else {
+          Waveform(meter: session.meter)
+        }
+        if submitOnReturn || session.returnPending || session.canSubmit {
+          Image(systemName: session.canSubmit ? "paperplane.fill" : "paperplane")
+            .font(.system(size: 16, weight: .semibold))
+            .frame(width: 20, height: 24).fixedSize().foregroundStyle(scheme.highlight)
+            .contentTransition(.identity)
+            .accessibilityLabel(session.canSubmit ? "Submit on Return" :
+              (session.returnPending ? "Connecting for Return" : "Return only inserts"))
+            .help(
+              session.canSubmit
+                ? "Return also performs the field’s normal action. The checkmark only inserts."
+                : "Return only inserts until the plane fills in.")
+        }
+        HStack(spacing: 5) {
+          Circle().fill(listening || finishing ? scheme.critical : scheme.detail.opacity(0.5))
+            .frame(width: 7, height: 7)
+          Elapsed(start: listening || finishing ? session.startedAt : nil)
+        }.fixedSize().accessibilityElement(children: .combine).accessibilityHidden(!listening)
       }
-      if submitOnReturn || session.returnPending || session.returnArmed {
-        Image(systemName: session.returnArmed ? "paperplane.fill" : "paperplane")
-          .font(.system(size: 16, weight: .semibold))
-          .frame(width: 20, height: 24).fixedSize().foregroundStyle(scheme.highlight)
-          .contentTransition(.identity)
-          .accessibilityLabel(session.returnArmed ? "Submit on Return" :
-            (session.returnPending ? "Connecting for Return" : "Return only inserts"))
-          .help(
-            session.returnArmed
-              ? "Return also performs the field’s normal action. The checkmark only inserts."
-              : "Return only inserts until the plane fills in.")
-      }
-      HStack(spacing: 5) {
-        Circle().fill(listening || finishing ? scheme.critical : scheme.detail.opacity(0.5))
-          .frame(width: 7, height: 7)
-        Elapsed(start: listening || finishing ? session.startedAt : nil)
-      }.fixedSize().accessibilityElement(children: .combine).accessibilityHidden(!listening)
+      .frame(height: 32)
+      .overlay { if interactive { RecorderHandle() } }
       Button {
         if session.phase == .listening { session.complete() }
       } label: {

@@ -32,10 +32,18 @@ mkdir -p "$helper/Contents/"{MacOS,Resources}
 cp "$app/Contents/Resources/yappy.icns" "$helper/Contents/Resources/"
 swiftc -warnings-as-errors -O -target arm64-apple-macos26.0 Installer/Install.swift Uninstaller/*.swift -o "$helper/Contents/MacOS/Uninstaller"
 cp Uninstaller/Info.plist "$helper/Contents/"
-for key in CFBundleShortVersionString CFBundleVersion; do
-  plutil -insert "$key" -string "$(plutil -extract "$key" raw Info.plist)" "$helper/Contents/Info.plist"
+# Keep Accessibility in its own XPC service so the input method stays sandboxed.
+service="$app/Contents/XPCServices/Accessibility.xpc"
+mkdir -p "$service/Contents/MacOS"
+swiftc -module-name YappyAccessibility -swift-version 5 -O -target arm64-apple-macos26.0 Accessibility/*.swift Sources/AccessibilityProtocol.swift \
+  -o "$service/Contents/MacOS/Accessibility"
+cp Accessibility/Info.plist "$service/Contents/"
+for nested in "$helper" "$service"; do
+  for key in CFBundleShortVersionString CFBundleVersion; do
+    plutil -insert "$key" -string "$(plutil -extract "$key" raw Info.plist)" "$nested/Contents/Info.plist"
+  done
+  codesign --sign - "$nested"
 done
-codesign --sign - "$helper"
 codesign --force --sign - --entitlements yappy.entitlements "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent --norsrc "$app" .build/yappy.zip

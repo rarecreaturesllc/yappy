@@ -68,6 +68,22 @@ struct DictationDraft {
   @Published var phase: Phase = .ready { didSet { changed() } }
   @Published var preview = ""
   private var draft = DictationDraft()
+  private let dictionary: PersonalDictionary
+  private var correctionBase: (prefix: String, speech: String)?
+  @Published private(set) var correction: Correction?
+  @Published private(set) var correctionMessage: String?
+
+  func remember(_ candidate: Correction) {
+    guard phase == .listening, candidate == correction else { return }
+    let error = dictionary.save(originals: [candidate.original], replacement: candidate.replacement)
+    correctionMessage = error ?? "Saved to Dictionary"
+    correction = nil
+    // Another word in this same segment can now be corrected independently.
+    if let base = correctionBase, let prefix = draft.prefix, prefix.hasPrefix(base.prefix) {
+      correctionBase = (base.prefix, String(prefix.dropFirst(base.prefix.count)))
+    }
+  }
+
   private var segment = 0
   var hasEdits: Bool { draft.edited }
   var endEditing: () -> Void = {}
@@ -162,6 +178,10 @@ struct DictationDraft {
   }
   @Published var returnPending = false
   @Published var returnArmed = false
+  @Published var accessibleTarget: AccessibleReturn?
+  var canSubmit: Bool { returnArmed || accessibleTarget != nil }
+  var returnReleased: () -> Bool = { true }
+  private var requestedReturn = false
   var history: History? {
     didSet {
       oldValue?.didPrune = nil
@@ -183,7 +203,8 @@ struct DictationDraft {
   var busy: Bool { [.loading, .preparing, .listening, .finishing].contains(phase) }
   private let model = SecondPass()
   private var current: Capture?
-  init(capture: Capture? = nil) {
+  init(capture: Capture? = nil, dictionary: PersonalDictionary? = nil) {
+    self.dictionary = dictionary ?? .shared
     current = capture
   }
   private var operation: Task<Void, Never>?
@@ -205,6 +226,12 @@ struct DictationDraft {
     case .finish: complete()
     case .none: break
     }
+  }
+
+  func completeWithReturn() {
+    guard phase == .listening || phase == .preparing else { return }
+    requestedReturn = accessibleTarget != nil
+    complete()
   }
 
   func complete() {
@@ -269,6 +296,8 @@ struct DictationDraft {
   }
 
   func cancel(preservingPress: Bool = false) {
+    accessibleTarget = nil
+    requestedReturn = false
     startupRetry = nil
     finishAfterStartup = false
     heardAudio = false
@@ -293,6 +322,9 @@ struct DictationDraft {
     finalized = nil
     permit = nil
     stagedEntry = nil
+    correctionBase = nil
+    correction = nil
+    correctionMessage = nil
     draft = DictationDraft()
     preview = ""
     notice = ""
@@ -331,10 +363,11 @@ struct DictationDraft {
     }
     guard let token = prepareStart(secure: IsSecureEventInputEnabled()) else { return }
     // The dashboard has hidden. Keep the original app through recording and decode.
-    Insertion.shared.captureTarget()
+    let destination = Insertion.shared.captureTarget()
     guard token == generation, phase == .preparing else { return }
     if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-      ReturnKey.shared.prepareComposer(self)
+      accessibleTarget = AccessibleReturn.capture(destination)
+      if accessibleTarget == nil { ReturnKey.shared.prepareComposer(self) }
     }
     guard token == generation, phase == .preparing else { return }
     operation = Task {
@@ -462,14 +495,26 @@ struct DictationDraft {
   }
 
   func receivePreview(_ text: String) {
-    guard phase == .listening, text != draft.speech else { return }
+    guard phase == .listening else { return }
+    let text = dictionary.apply(text)
+    guard text != draft.speech else { return }
     draft.recognize(text)
     preview = draft.text
   }
 
   func editPreview(_ text: String, replacing range: NSRange? = nil) {
     guard phase == .listening || phase == .preparing, text != preview else { return }
-    if draft.edit(text, replacing: range), let current {
+    let speech = draft.speech
+    let cut = draft.edit(text, replacing: range)
+    if cut {
+      correctionBase = (String(preview.dropLast(speech.count)), speech)
+    }
+    correctionMessage = nil
+    correction = nil
+    if let base = correctionBase, let prefix = draft.prefix, prefix.hasPrefix(base.prefix) {
+      correction = Correction(from: base.speech, to: String(prefix.dropFirst(base.prefix.count)))
+    }
+    if cut, let current {
       heardAudio = false
       current.continueAfterEdit()
       startPreview(current)
@@ -488,6 +533,9 @@ struct DictationDraft {
   @discardableResult
   private func finish(submitting submit: ((String) -> Insertion.Outcome)? = nil) -> Bool {
     guard let capture = current, phase == .listening else { return false }
+    let target = requestedReturn ? accessibleTarget : nil
+    requestedReturn = false
+    accessibleTarget = nil
     endEditing()
     let reader = self.reader
     let token = generation
@@ -592,13 +640,16 @@ struct DictationDraft {
         self.reader = nil
         stageFinal(text)
         if !UserDefaults.standard.bool(forKey: "compact") { preview = text }
-        try await insert(text, token: token)
+        try await insert(text, token: token, target: target)
       } catch { if token == generation { fail(error) } }
     }
     return false
   }
 
-  private func finalText(_ words: String) -> String {
+  func finalText(_ words: String) -> String {
+    // Apply only to fresh recognition. The prefix includes literal user edits
+    // and the preview fallback has already passed through the dictionary.
+    let words = dictionary.apply(words)
     guard draft.edited else { return words }
     return draft.joining(words.isEmpty ? draft.speech : words)
       .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -653,9 +704,25 @@ struct DictationDraft {
   }
 
   private func insert(
-    _ text: String, token: Int, manualRetry: Bool = false
+    _ text: String, token: Int, manualRetry: Bool = false, target: AccessibleReturn? = nil
   ) async throws {
-    let outcome = try await Insertion.shared.deliver(text, manualRetry: manualRetry)
+    var outcome = try await Insertion.shared.deliver(text, manualRetry: manualRetry, field: target)
+    guard token == generation, phase == .finishing else { return }
+    if let target, !Task.isCancelled, UserDefaults.standard.bool(forKey: ReturnKey.setting) {
+      // Only a missing input connection permits a second delivery route.
+      // Ambiguous writes are never retried.
+      if case .noConnection = outcome, target.unchanged() {
+        outcome = target.insert(text) ? .inserted : .uncertain
+      }
+      if outcome == .inserted {
+        for _ in 0..<45 where !returnReleased() { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(35))
+        guard token == generation, phase == .finishing else { return }
+        if returnReleased(), UserDefaults.standard.bool(forKey: ReturnKey.setting) {
+          _ = target.send(text)
+        }
+      }
+    }
     guard token == generation else { return }
     saveFinal()
     completeInsertion(outcome, text: text)

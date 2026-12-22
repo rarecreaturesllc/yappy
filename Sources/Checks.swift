@@ -75,12 +75,13 @@ extension App {
       try? FileManager.default.removeItem(at: dir)
     }
     let sample = History(directory: dir, defaults: defaults)
+    let dictionary = PersonalDictionary(directory: dir)
     session.prepared = true
     session.inputReady = true
     for page in Page.allCases {
       navigation.page = page
       let dashboard = Dashboard(
-        session: session, history: sample, navigation: navigation, updates: nil
+        session: session, history: sample, navigation: navigation, updates: nil, dictionary: dictionary
       )
       .clipShape(RoundedRectangle(cornerRadius: 24))
       let name = page == .home ? "yappy" : page.rawValue.lowercased()
@@ -117,9 +118,15 @@ extension App {
     for page in [Page.home, .settings] {
       navigation.page = page
       let dashboard = Dashboard(
-        session: session, history: sample, navigation: navigation, updates: nil)
+        session: session, history: sample, navigation: navigation, updates: nil, dictionary: dictionary)
       save(dashboard.environment(\.colorScheme, .dark), ".build/\(page.rawValue)-conflict.png")
     }
+    let edited = Session(dictionary: dictionary)
+    edited.phase = .listening
+    edited.receivePreview("Open the project on git hub.")
+    edited.editPreview("Open the project on GitHub.")
+    save(Overlay(session: edited, interactive: false).environment(\.colorScheme, .light),
+      "docs/remember.png")
     let startup = Session()
     startup.phase = .preparing
     save(Overlay(session: startup).environment(\.colorScheme, .light), ".build/starting-light.png")

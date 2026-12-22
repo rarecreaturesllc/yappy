@@ -78,7 +78,7 @@ import SwiftUI
   // Keep an eligible destination key from the start. Its input client can
   // then route letters to the draft and handle Return immediately after them.
   private func connectBeforeTyping(_ session: Session, in panel: RecorderPanel) -> Bool {
-    guard !triedEarlyConnection, !attemptedReturn, session.phase == .listening,
+    guard session.accessibleTarget == nil, !triedEarlyConnection, !attemptedReturn, session.phase == .listening,
       !session.returnPending, !session.returnArmed, !session.hasEdits, string.isEmpty,
       !hasMarkedText(), ReturnKey.canPrepare, panel.inputReady(),
       Insertion.shared.recordingTargetIsCurrent else { return false }
@@ -93,6 +93,7 @@ import SwiftUI
   // If the blank field could not connect, keep the local editor through a
   // typing burst and retry once there is a draft.
   private func prepareReturnIfNeeded(_ session: Session) {
+    guard session.accessibleTarget == nil else { return }
     if session.phase == .listening, !triedEarlyConnection, !session.hasDraftForReturn {
       // Leave SwiftUI's update pass before publishing the connection state.
       DispatchQueue.main.async { [weak self, weak session] in
@@ -133,16 +134,41 @@ import SwiftUI
   override var needsPanelToBecomeKey: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+  // Decide on mouse-down so incoming speech cannot turn a drag into a selection.
+  private var drag: RecorderDrag?
+
   override func mouseDown(with event: NSEvent) {
+    if string.isEmpty, window is RecorderPanel {
+      drag = RecorderDrag(event)
+      return
+    }
     guard session?.phase == .listening else { return }
+    focusForEditing()
+    super.mouseDown(with: event)
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    guard drag != nil, let window else { return super.mouseDragged(with: event) }
+    drag?.update(event, in: window)
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    guard let drag else { return super.mouseUp(with: event) }
+    self.drag = nil
+    if let window, !drag.finish(in: window), session?.phase == .listening {
+      focusForEditing()
+    }
+  }
+
+  private func focusForEditing() {
     handoff?.cancel()
     triedEarlyConnection = true
     if !string.isEmpty { attemptedReturn = true }
     focusedForRecording = true
+    session?.accessibleTarget = nil
     ReturnKey.shared.stop()
     window?.makeKey()
     window?.makeFirstResponder(self)
-    super.mouseDown(with: event)
   }
 
   override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool
@@ -176,7 +202,12 @@ import SwiftUI
   override func doCommand(by selector: Selector) {
     switch selector {
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)):
-      session?.complete()
+      if let event = NSApp.currentEvent, event.type == .keyDown,
+        ReturnKey.isPlainReturn(event.keyCode, event.modifierFlags), !event.isARepeat {
+        session?.completeWithReturn()
+      } else {
+        session?.complete()
+      }
     case #selector(cancelOperation(_:)):
       session?.cancel()
     default: super.doCommand(by: selector)
@@ -225,6 +256,7 @@ struct TranscriptEditor: NSViewRepresentable {
   @Environment(\.colorScheme) private var scheme
   let session: Session
   let text: String
+  var compactHeight = false
 
   func makeNSView(context: Context) -> NSScrollView {
     let view = DictationTextView(frame: NSRect(x: 0, y: 0, width: 354, height: 23))
@@ -289,7 +321,7 @@ struct TranscriptEditor: NSViewRepresentable {
     }
     manager.ensureLayout(for: container)
     let height = ceil(manager.usedRect(for: container).height) + 4
-    return CGSize(width: width, height: min(63, max(23, height)))
+    return CGSize(width: width, height: min(compactHeight ? 40 : 63, max(23, height)))
   }
 
   static func dismantleNSView(_ scroll: NSScrollView, coordinator: ()) {

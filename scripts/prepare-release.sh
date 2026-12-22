@@ -31,8 +31,11 @@ for part in "$f"/XPCServices/*.xpc "$f/Autoupdate" "$f/Updater.app" "$framework"
   sign_code "$part"
 done
 sign_code "$app/Contents/Helpers/Uninstall yappy.app"
+sign_code "$app/Contents/XPCServices/Accessibility.xpc"
 sign_code --entitlements yappy.entitlements "$app"
 codesign --verify --strict --deep "$app"
+"$app/Contents/MacOS/yappy" --check-accessibility-service
+echo "Accessibility service answered the signed app without prompting"
 ditto -c -k --keepParent --norsrc "$app" "$work/notary.zip"
 xcrun notarytool submit "$work/notary.zip" --key "$ASC_KEY_PATH" \
   --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait --timeout 10m

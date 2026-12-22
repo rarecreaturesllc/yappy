@@ -129,7 +129,44 @@ extension App {
     print("Silent typed Return submitted once only after verified insertion")
   }
 
+  func testDictionary() {
+    PersonalDictionary.check()
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let dictionary = PersonalDictionary(directory: directory)
+    let recorder = Session(dictionary: dictionary)
+    recorder.phase = .listening
+    recorder.editPreview("I typed kay lee.")
+    precondition(recorder.correction == nil)
+    recorder.receivePreview("Call kay lee tomorrow.")
+    recorder.editPreview("I typed kay lee. Call K tomorrow.")
+    let stale = recorder.correction!
+    recorder.editPreview("I typed kay lee. Call Kayleigh tomorrow.")
+    recorder.remember(stale)
+    precondition(dictionary.rules.isEmpty)
+    let pair = recorder.correction!
+    precondition(pair.original == "kay lee" && pair.replacement == "Kayleigh")
+    recorder.remember(pair)
+    precondition(recorder.correction == nil && dictionary.rules.count == 1)
+    recorder.editPreview("I typed kay lee. Call Kayleigh Tomorrow.")
+    precondition(recorder.correction?.original == "tomorrow")
+    recorder.editPreview("I typed kay lee. Call Kayleigh tomorrow.")
+    precondition(recorder.correction == nil)
+    recorder.receivePreview("Ask KAY LEE!")
+    let expected = "I typed kay lee. Call Kayleigh tomorrow. Ask Kayleigh!"
+    precondition(recorder.preview == expected && recorder.finalText("Ask kay lee!") == expected)
+    precondition(recorder.finalText("") == expected)
+    recorder.cancel()
+    precondition(recorder.correction == nil && recorder.correctionMessage == nil)
+    precondition(Correction(from: "Call Alex", to: "Call Alex now") == nil)
+    precondition(Correction(from: "Call Alex", to: "Call") == nil)
+    precondition(Correction(from: "Call Alex", to: "Call Alex.") == nil)
+    precondition(Correction(from: "🐕 yappy.", to: "🐕 Yappy.")?.replacement == "Yappy")
+    print("Personal dictionary, live corrections, literal edits and final recognition passed")
+  }
+
   func testLiveEdits() throws {
+    testDictionary()
     testTypedReturn()
     testRecorderPosition()
     for code in [kVK_Return, kVK_ANSI_KeypadEnter] {
@@ -140,6 +177,11 @@ extension App {
       }
     }
     precondition(!ReturnKey.isPlainReturn(UInt16(kVK_Space), []))
+    // Exercise the browser filter even on machines without Chrome installed.
+    let browsers: Set<String> = ["com.google.chrome", "org.mozilla.firefox", "com.google.chrome.app.test"]
+    precondition(ReturnKey.supports("com.google.Chrome", browsers: browsers))
+    precondition(!ReturnKey.supports("com.google.Chrome.app.test", browsers: browsers))
+    precondition(!ReturnKey.supports("org.mozilla.firefox", browsers: browsers))
     precondition(!ReturnKey.supports("com.apple.Safari"))
     precondition(!ReturnKey.supports("com.apple.Safari.WebApp.Test"))
     precondition(!ReturnKey.supports(Insertion.identifier))
