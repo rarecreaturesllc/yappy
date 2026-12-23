@@ -6,7 +6,7 @@ import Carbon.HIToolbox
   func insert(_ text: String) async -> FieldWrite
   func type(_ text: String) async -> FieldWrite
   func landed(_ text: String) async -> FieldWrite
-  func send() async -> Bool
+  func send() async -> ReturnAttempt
 }
 
 // The connection stays open so a recording never waits for a process launch.
@@ -112,5 +112,8 @@ import Carbon.HIToolbox
     let value = await Self.call(FieldWrite.ambiguous.rawValue, within: .seconds(8)) { $0.landed(pid, text: text, reply: $1) }
     return FieldWrite(rawValue: value) ?? .ambiguous
   }
-  func send() async -> Bool { await Self.call(false) { $0.send(pid, before: limit, reply: $1) } }
+  func send() async -> ReturnAttempt {
+    let value = await Self.call(ReturnAttempt.blocked.rawValue) { $0.attemptReturn(pid, before: limit, reply: $1) }
+    return ReturnAttempt(rawValue: value) ?? .blocked
+  }
 }

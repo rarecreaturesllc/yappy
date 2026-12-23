@@ -6,6 +6,9 @@ enum FieldFocus: Int { case denied, text, unknown, other, secure }
 // Unsupported means nothing was written, or the field can't be read back.
 enum FieldWrite: Int { case unsupported, confirmed, ambiguous }
 
+// Only settling guarantees that no event was posted and focus may recover.
+enum ReturnAttempt: Int { case blocked, settling, posted }
+
 // One private service for the app. Every call names its process, so a
 // service that macOS relaunched can still finish the current recording.
 @objc(YappyAccessibilityProtocol) protocol AccessibilityProtocol {
@@ -17,6 +20,6 @@ enum FieldWrite: Int { case unsupported, confirmed, ambiguous }
   func insert(_ pid: Int32, text: String, before limit: Double, reply: @escaping (Int) -> Void)
   func type(_ pid: Int32, text: String, before limit: Double, reply: @escaping (Bool) -> Void)
   func landed(_ pid: Int32, text: String, reply: @escaping (Int) -> Void)
-  func send(_ pid: Int32, before limit: Double, reply: @escaping (Bool) -> Void)
+  func attemptReturn(_ pid: Int32, before limit: Double, reply: @escaping (Int) -> Void)
   func finish()
 }

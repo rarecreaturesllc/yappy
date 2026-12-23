@@ -38,8 +38,10 @@ final class Service: NSObject, AccessibilityProtocol {
     reply((target(pid)?.landed(text) ?? .unsupported).rawValue)
   }
 
-  func send(_ pid: Int32, before limit: Double, reply: @escaping (Bool) -> Void) {
-    reply(target(pid)?.send(before: limit) == true)
+  func attemptReturn(_ pid: Int32, before limit: Double, reply: @escaping (Int) -> Void) {
+    // A restarted service has lost the original field identity.
+    guard let field, field.pid == pid else { return reply(ReturnAttempt.blocked.rawValue) }
+    reply(field.send(before: limit).rawValue)
   }
 
   func finish() { field = nil }

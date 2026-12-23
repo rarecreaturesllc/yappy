@@ -5,7 +5,8 @@ import Foundation
 @MainActor enum DeliveryChecks {
   private final class Agent: FieldAgent {
     var focus = FieldFocus.text, write = FieldWrite.unsupported, typed = FieldWrite.confirmed
-    var evidence = FieldWrite.confirmed, accepts = true
+    var evidence = FieldWrite.confirmed
+    var attempts = [ReturnAttempt]()
     private(set) var log = [String]()
     func prepare(_ text: String, wake: Bool) async -> (focus: FieldFocus, text: String) {
       log.append(wake ? "find" : "look")
@@ -14,7 +15,11 @@ import Foundation
     func insert(_ text: String) async -> FieldWrite { log.append("insert"); return write }
     func type(_ text: String) async -> FieldWrite { log.append("type\(text)"); return typed }
     func landed(_ text: String) async -> FieldWrite { log.append("check"); return evidence }
-    func send() async -> Bool { log.append("return"); return accepts }
+    func send() async -> ReturnAttempt {
+      let result = attempts.isEmpty ? .posted : attempts.removeFirst()
+      log.append(result == .posted ? "return" : "probe")
+      return result
+    }
   }
 
   static func run() async throws {
@@ -78,6 +83,26 @@ import Foundation
       "text", send: true, field: held, typable: { true }, released: { false }, current: { true },
       pause: { _ in waits += 1 }) { _ in .inserted }
     precondition(late.sent && waits == 45)
+    // A missing focus can recover. A failed or lost reply is final.
+    for attempts: [ReturnAttempt] in [[.settling, .settling, .posted], [.blocked],
+                                      [.settling, .blocked], Array(repeating: .settling, count: 9)] {
+      let agent = Agent()
+      agent.attempts = attempts
+      var writes = 0
+      let result = try await Delivery.run(
+        "text", send: true, field: agent, typable: { true }, current: { true },
+        pause: { _ in }) { _ in writes += 1; return .inserted }
+      precondition(writes == 1 && agent.attempts.isEmpty)
+      precondition(result.sent == (attempts.last == .posted))
+      precondition(agent.log.filter { $0 == "return" }.count == (result.sent ? 1 : 0))
+    }
+    let cancelled = Agent()
+    cancelled.attempts = [.settling, .posted]
+    var recording = true
+    let interrupted = try await Delivery.run(
+      "text", send: true, field: cancelled, typable: { true }, current: { recording },
+      pause: { _ in recording = false }) { _ in .inserted }
+    precondition(!interrupted.sent && cancelled.attempts == [.posted])
     // Escape after insertion never sends.
     let escaped = Agent()
     var active = true

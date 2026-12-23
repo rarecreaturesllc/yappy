@@ -83,6 +83,7 @@ final class Field {
   private var woke = false
   // Whether the last look found a text field. The remembered one may be stale.
   private var recognized = false
+  private var lostFocus = false
   private static let manual = "AXManualAccessibility"
   // Longer documents are recognized but not copied. The input method
   // verifies its own edit there without reading the whole value.
@@ -197,6 +198,7 @@ final class Field {
         state = focus(on: element)
       }
     }
+    lostFocus = false
     recognized = state == .text
     if state == .text, let element {
       editor = element
@@ -312,20 +314,26 @@ final class Field {
 
   // The app receives its events in order, so Return follows the text. Skip
   // it if focus has moved to a control or to a different field.
-  func send(before limit: Double) -> Bool {
-    guard let events = Self.returnEvents() else { return false }
+  func send(before limit: Double) -> ReturnAttempt {
     let element = focused()
     switch focus(on: element) {
-    case .denied, .other, .secure: return false
+    case .denied, .other, .secure: return .blocked
     case .unknown:
-      // Fine for an app that never described its focus. If the text went
-      // into a recognized field, something else has since taken over.
-      if recognized { return false }
+      // A composer may briefly disappear from AX when the input source
+      // switches back. Never treat that gap as permission to send.
+      if recognized {
+        lostFocus = true
+        return .settling
+      }
     case .text:
-      if recognized, let editor, let element, element != editor, Self.isText(editor) { return false }
+      // After a gap only the original editor can resume the pending send.
+      if recognized, let editor, let element, element != editor, lostFocus || Self.isText(editor) {
+        return .blocked
+      }
     }
-    guard !Self.expired(limit) else { return false }
+    guard let events = Self.returnEvents(), Self.active(app), !IsSecureEventInputEnabled(),
+      !Self.expired(limit) else { return .blocked }
     events.forEach { $0.postToPid(pid) }
-    return true
+    return .posted
   }
 }

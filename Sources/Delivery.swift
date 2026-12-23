@@ -57,7 +57,21 @@ import Foundation
     guard send, outcome == .inserted else { return Result(outcome: outcome) }
     // Let the finishing key come up first, but never lose the send to it.
     for _ in 0..<45 where !released() { try await pause(.milliseconds(10)) }
-    guard current() else { return Result(outcome: outcome) }
-    return Result(outcome: outcome, sent: await field.send())
+    // Retry only an explicit pre-post focus gap. A timeout or lost reply
+    // could mean Return already went out. Check cancellation between probes.
+    let deadline = ContinuousClock.now + .milliseconds(350)
+    for attempt in 0...8 {
+      if attempt > 0 {
+        try await pause(.milliseconds(40))
+        guard ContinuousClock.now < deadline else { break }
+      }
+      guard current() else { break }
+      switch await field.send() {
+      case .settling: continue
+      case .blocked: return Result(outcome: outcome)
+      case .posted: return Result(outcome: outcome, sent: true)
+      }
+    }
+    return Result(outcome: outcome)
   }
 }
