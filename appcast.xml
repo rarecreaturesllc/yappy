@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.23</title>
+            <pubDate>Tue, 22 Dec 2026 20:44:20 -0700</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>39</sparkle:version>
+            <sparkle:shortVersionString>0.5.23</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[Submit on Return now gives the original text field a moment to regain focus after dictation. This helps when ChatGPT inserts your words but briefly loses focus before Return. Yappy never retries a Return that may already have been sent.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.23/yappy-0.5.23.zip" length="4864926" type="application/octet-stream" sparkle:edSignature="ZGzpx+OWqpkOLd+xRVJSmswXTe+bkKE/klxq1oNFwmlSXurpVtdtQyatG6PjcxPiXDKIzjhNSQlKnylAYn//BA=="/>
+        </item>
+        <item>
             <title>0.5.22</title>
             <pubDate>Mon, 21 Dec 2026 18:55:15 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -32,18 +44,6 @@ If your microphone disconnects or transcription fails, the words heard so far no
             <description sparkle:format="plain-text"><![CDATA[Yappy now remembers how you spell names and phrases. Open Dictionary to add, search or edit replacements. You can also correct a phrase in the live recorder and click Remember to save it. Your dictionary stays on this Mac, even with History turned off.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.21/yappy-0.5.21.zip" length="4808816" type="application/octet-stream" sparkle:edSignature="+8hsLZQjYoTuJEQA9kiH/LnIv1/J3ESSz31LiU/K85jzjfvSA8akS1CHOiJX0qpJw1kvahIS40Lb4y/zjMJPBw=="/>
-        </item>
-        <item>
-            <title>0.5.20</title>
-            <pubDate>Sat, 19 Dec 2026 22:17:42 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>36</sparkle:version>
-            <sparkle:shortVersionString>0.5.20</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Submit on Return now supports Safari and more apps with optional Accessibility access. In Settings, turn on Submit on Return and enable Accessibility. On macOS 27, look under Privacy & Security → System & App Protection Override → Add → yappy. This optional permission allows full control of your Mac. Yappy checks the focused field and inserted text before pressing Return. Use Option-Space to insert without sending.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.20/yappy-0.5.20.zip" length="4700813" type="application/octet-stream" sparkle:edSignature="sHaw4aYI0t8wrrc4+1l6kd4+CDbP60rBhwlYtOWsoAuLPA03mFJB4uSc/ppzeYxkSPOKiQerVEj8YiK27ps6Aw=="/>
         </item>
     </channel>
 </rss>
