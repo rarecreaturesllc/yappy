@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.24</title>
+            <pubDate>Sun, 27 Dec 2026 17:24:08 -0500</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>40</sparkle:version>
+            <sparkle:shortVersionString>0.5.24</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[ChatGPT now gets the original Return keypress when yappy can verify the insertion directly, even with Accessibility enabled. If transcription takes longer, yappy keeps the Accessibility fallback available. This addresses cases where the words appeared in the composer but Return failed to send them.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.24/yappy-0.5.24.zip" length="4868638" type="application/octet-stream" sparkle:edSignature="Ft0lY272QODT1ClAo1Ts6Cbk511iGltB8FY7yATdME2iBmRkivu2eAVZf2cA81bKYk8We1PzdilKfY+VAw5KAg=="/>
+        </item>
+        <item>
             <title>0.5.23</title>
             <pubDate>Tue, 22 Dec 2026 20:44:20 -0700</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -32,18 +44,6 @@ To send in Safari and other apps, allow yappy under Accessibility in System Sett
 If your microphone disconnects or transcription fails, the words heard so far now stay in the recorder.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.22/yappy-0.5.22.zip" length="4766987" type="application/octet-stream" sparkle:edSignature="RZPLlxaDLjkG/L6R3lg/y6PKIlSMe79rC9Y6jLDFCNLD8JodxkD3KR0kCG7YEBXwTBsPn69fp052OF7mMtPZBQ=="/>
-        </item>
-        <item>
-            <title>0.5.21</title>
-            <pubDate>Sun, 20 Dec 2026 06:54:51 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>37</sparkle:version>
-            <sparkle:shortVersionString>0.5.21</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Yappy now remembers how you spell names and phrases. Open Dictionary to add, search or edit replacements. You can also correct a phrase in the live recorder and click Remember to save it. Your dictionary stays on this Mac, even with History turned off.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.21/yappy-0.5.21.zip" length="4808816" type="application/octet-stream" sparkle:edSignature="+8hsLZQjYoTuJEQA9kiH/LnIv1/J3ESSz31LiU/K85jzjfvSA8akS1CHOiJX0qpJw1kvahIS40Lb4y/zjMJPBw=="/>
         </item>
     </channel>
 </rss>
