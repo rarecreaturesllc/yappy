@@ -388,7 +388,7 @@ struct DictationDraft {
     guard token == generation, phase == .preparing else { return }
     if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
       accessibleTarget = AccessibleReturn.capture(destination)
-      if accessibleTarget == nil { ReturnKey.shared.prepareComposer(self) }
+      ReturnKey.shared.prepareComposer(self)
     }
     guard token == generation, phase == .preparing else { return }
     operation = Task {
@@ -681,7 +681,17 @@ struct DictationDraft {
           keepForRetry(words, notice: "Your microphone changed. Check these words, then insert.")
           return
         }
-        try await insert(text, token: token, target: target, send: send)
+        // Permission can finish loading during recording. Recover the helper
+        // before insertion, while the original destination is still known.
+        var field = target
+        if send, field == nil, Insertion.shared.recordingTargetIsCurrent {
+          if !AccessibleReturn.isTrusted { await AccessibleReturn.refreshTrust() }
+          guard token == generation, phase == .finishing, !Task.isCancelled else { return }
+          if AccessibleReturn.isTrusted {
+            field = AccessibleReturn.capture(NSWorkspace.shared.frontmostApplication)
+          }
+        }
+        try await insert(text, token: token, target: field, send: send)
       } catch { if token == generation { failKeepingDraft(error, final: text) } }
     }
     return false
@@ -761,7 +771,7 @@ struct DictationDraft {
     completeInsertion(result.outcome, text: text)
     guard send, result.outcome == .inserted, !result.sent, phase == .ready else { return }
     let after = generation
-    let allowed = target != nil ? true : await AccessibleReturn.refreshTrust()
+    let allowed = await AccessibleReturn.refreshTrust()
     guard after == generation, phase == .ready else { return }
     explainUnsent(allowed: allowed)
   }

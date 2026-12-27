@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import OSLog
 
 // AX offsets count UTF-16 code units. Compare those units exactly, even when
 // Swift would consider different normalizations of the same string equal.
@@ -312,27 +313,37 @@ final class Field {
     return true
   }
 
+  // Keep failure reasons local. Never log a draft, field value or window title.
+  private static let log = Logger(subsystem: "com.rarecreaturesllc.inputmethod.yap", category: "Return")
+
   // The app receives its events in order, so Return follows the text. Skip
   // it if focus has moved to a control or to a different field.
   func send(before limit: Double) -> ReturnAttempt {
     let element = focused()
     switch focus(on: element) {
-    case .denied, .other, .secure: return .blocked
+    case .denied, .other, .secure:
+      Self.log.notice("Return blocked by inactive app, control or secure input")
+      return .blocked
     case .unknown:
       // A composer may briefly disappear from AX when the input source
       // switches back. Never treat that gap as permission to send.
       if recognized {
+        if !lostFocus { Self.log.notice("Return waiting for editor focus") }
         lostFocus = true
         return .settling
       }
     case .text:
       // After a gap only the original editor can resume the pending send.
       if recognized, let editor, let element, element != editor, lostFocus || Self.isText(editor) {
+        Self.log.notice("Return blocked by changed editor")
         return .blocked
       }
     }
     guard let events = Self.returnEvents(), Self.active(app), !IsSecureEventInputEnabled(),
-      !Self.expired(limit) else { return .blocked }
+      !Self.expired(limit) else {
+      Self.log.notice("Return failed final event, deadline or foreground check")
+      return .blocked
+    }
     events.forEach { $0.postToPid(pid) }
     return .posted
   }

@@ -2,8 +2,8 @@ import AppKit
 import Carbon.HIToolbox
 import InputBridge
 
-// The field's own physical key is the only event that can submit a draft.
-// Keep Carbon's insert-only shortcut until the same editor is connected.
+// Keep the Carbon shortcut until the original editor can handle Return.
+// Accessibility remains available if the physical key must be consumed.
 // Changing focus, clicking into the transcript or losing the source disarms it.
 @MainActor final class ReturnKey {
   static let shared = ReturnKey()
@@ -56,12 +56,18 @@ import InputBridge
     return supports(id)
   }
 
+  // ChatGPT can rebuild its composer after insertion. Give its input client
+  // first chance to process the physical key while it still owns the draft.
+  static func prefersPhysicalReturn(in id: String, hasAccessibility: Bool) -> Bool {
+    id == composer || (id == chrome && !hasAccessibility)
+  }
+
   // Select the input method before microphone startup and before the
   // nonactivating panel can pull focus away from the original composer.
   func prepareComposer(_ session: Session) {
     guard session.phase == .preparing, Self.canPrepare,
       let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-      id == Self.composer || id == Self.chrome,
+      Self.prefersPhysicalReturn(in: id, hasAccessibility: session.accessibleTarget != nil),
       Insertion.shared.recordingTargetIsCurrent, Insertion.shared.ready else { return }
     session.returnPending = true
     start(session)
@@ -317,9 +323,15 @@ import InputBridge
       if id == Self.composer, session.hasEdits, !YapHasExistingDraft(sender, id) {
         return .unavailable
       }
-      let result = YapInsertForReturn(sender, id, text) {
+      let receipt = YapReceipt()
+      let current = {
         self.valid(app) && self.accepts(candidate) && session.phase == .finishing
       }
+      let result = YapInsertNoting(sender, id, text, receipt, current)
+      // A web editor can echo the insertion one read late. Never repeat
+      // the write or let Return through without the same client's receipt.
+      if result == .uncertain, id == Self.composer, current(),
+        YapConfirm(sender, id, receipt), current() { return .inserted }
       // A physical Return cannot wait for another activation.
       return Insertion.deliveryOutcome(result, blocked: .focusChanged, unknown: .unavailable) ?? .unavailable
     }

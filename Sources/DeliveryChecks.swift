@@ -23,6 +23,11 @@ import Foundation
   }
 
   static func run() async throws {
+    for assisted in [true, false] {
+      precondition(ReturnKey.prefersPhysicalReturn(in: "com.openai.codex", hasAccessibility: assisted))
+      precondition(ReturnKey.prefersPhysicalReturn(in: "com.google.Chrome", hasAccessibility: assisted) == !assisted)
+      precondition(!ReturnKey.prefersPhysicalReturn(in: "com.apple.Safari", hasAccessibility: assisted))
+    }
     let missing = Insertion.Outcome.noConnection(app: "Editor", predatesInstall: false)
     let direct: [Insertion.Outcome] = [
       .inserted, .uncertain, .unavailable, .noCaret, missing, .focusChanged, .secure, .composing,
