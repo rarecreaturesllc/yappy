@@ -10,6 +10,11 @@ run_checks() {
     # The helper is built outside the package, so compile it here as well.
     swiftc -module-name YappyAccessibility -swift-version 5 -typecheck -target arm64-apple-macos26.0 \
         Accessibility/*.swift Sources/AccessibilityProtocol.swift
+    # The helper is an XPC service, where NSWorkspace never updates the front app.
+    if grep -n frontmostApplication Accessibility/*.swift; then
+        echo "The helper must ask a new NSRunningApplication whether its app is in front" >&2
+        exit 1
+    fi
     ./scripts/check-delivery.sh
     ./scripts/check-webkit.sh
 }

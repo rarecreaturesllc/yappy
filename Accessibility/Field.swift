@@ -77,7 +77,6 @@ struct FieldSnapshot {
 
 final class Field {
   let pid: pid_t
-  private let app: NSRunningApplication
   private let application: AXUIElement
   private var editor: AXUIElement?
   private var baseline: FieldSnapshot?
@@ -91,9 +90,8 @@ final class Field {
   private static let limit = 200_000
 
   init?(pid: pid_t) {
-    guard pid > 0, let app = NSRunningApplication(processIdentifier: pid), Self.active(app) else { return nil }
+    guard pid > 0, Self.active(pid) else { return nil }
     self.pid = pid
-    self.app = app
     application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 0.2)
     if let element = focused(), Self.isText(element) { editor = element }
@@ -104,8 +102,11 @@ final class Field {
     if woke { AXUIElementSetAttributeValue(application, Self.manual as CFString, kCFBooleanFalse) }
   }
 
-  private static func active(_ app: NSRunningApplication) -> Bool {
-    AXIsProcessTrusted() && !app.isTerminated && NSWorkspace.shared.frontmostApplication == app
+  // An XPC service never hears that another app came forward, so NSWorkspace's
+  // frontmost app and a stored NSRunningApplication stay as they were first
+  // read. Only a newly made instance reports who is in front now.
+  private static func active(_ pid: pid_t) -> Bool {
+    AXIsProcessTrusted() && NSRunningApplication(processIdentifier: pid)?.isActive == true
   }
 
   private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -150,7 +151,7 @@ final class Field {
   ]
 
   private func focus(on element: AXUIElement?) -> FieldFocus {
-    guard Self.active(app) else { return .denied }
+    guard Self.active(pid) else { return .denied }
     if IsSecureEventInputEnabled() { return .secure }
     guard let element else { return .unknown }
     if Self.isSecure(element) { return .secure }
@@ -175,7 +176,7 @@ final class Field {
   func prepare(wake: Bool) -> FieldFocus {
     baseline = nil
     // The recorder may still be handing the keyboard back.
-    for _ in 0..<15 where !Self.active(app) { usleep(10_000) }
+    for _ in 0..<15 where !Self.active(pid) { usleep(10_000) }
     var element = focused()
     var state = focus(on: element)
     if state == .other, let editor, Self.isText(editor),
@@ -253,7 +254,7 @@ final class Field {
         previous = after.value
       }
       usleep(8_000)
-    } while ContinuousClock.now < deadline && Self.active(app)
+    } while ContinuousClock.now < deadline && Self.active(pid)
     return readable && baseline != nil ? .ambiguous : .unsupported
   }
 
@@ -339,7 +340,7 @@ final class Field {
         return .blocked
       }
     }
-    guard let events = Self.returnEvents(), Self.active(app), !IsSecureEventInputEnabled(),
+    guard let events = Self.returnEvents(), Self.active(pid), !IsSecureEventInputEnabled(),
       !Self.expired(limit) else {
       Self.log.notice("Return failed final event, deadline or foreground check")
       return .blocked

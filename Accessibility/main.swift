@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 
 final class Service: NSObject, AccessibilityProtocol {
   private var field: Field?
@@ -40,7 +41,11 @@ final class Service: NSObject, AccessibilityProtocol {
 
   func attemptReturn(_ pid: Int32, before limit: Double, reply: @escaping (Int) -> Void) {
     // A restarted service has lost the original field identity.
-    guard let field, field.pid == pid else { return reply(ReturnAttempt.blocked.rawValue) }
+    guard let field, field.pid == pid else {
+      Logger(subsystem: "com.rarecreaturesllc.inputmethod.yap", category: "Return")
+        .notice("Return blocked, the helper no longer holds the recorded field")
+      return reply(ReturnAttempt.blocked.rawValue)
+    }
     reply(field.send(before: limit).rawValue)
   }
 
