@@ -6,6 +6,18 @@
         <description>Signed updates for yappy on macOS</description>
         <language>en</language>
         <item>
+            <title>0.5.26</title>
+            <pubDate>Tue, 29 Dec 2026 12:30:50 -0500</pubDate>
+            <link>https://github.com/rarecreaturesllc/yappy</link>
+            <sparkle:version>42</sparkle:version>
+            <sparkle:shortVersionString>0.5.26</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="plain-text"><![CDATA[The "Remember" button no longer appears when you edit or delete words in the recorder. If you want it back, turn on "Suggest rules as I correct words" on the Dictionary page. Your saved dictionary rules still apply.
+]]></description>
+            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.26/yappy-0.5.26.zip" length="4778067" type="application/octet-stream" sparkle:edSignature="ArpdiwdWiK60uRjdkTJ/xY3R8nEGSNwV9riM/bMzW/U/jKyTCQlaorLnI1erqZMwSYAWnYRS9f+XL+MfGFEHDw=="/>
+        </item>
+        <item>
             <title>0.5.25</title>
             <pubDate>Sun, 27 Dec 2026 20:30:12 -0500</pubDate>
             <link>https://github.com/rarecreaturesllc/yappy</link>
@@ -28,18 +40,6 @@
             <description sparkle:format="plain-text"><![CDATA[ChatGPT now gets the original Return keypress when yappy can verify the insertion directly, even with Accessibility enabled. If transcription takes longer, yappy keeps the Accessibility fallback available. This addresses cases where the words appeared in the composer but Return failed to send them.
 ]]></description>
             <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.24/yappy-0.5.24.zip" length="4868638" type="application/octet-stream" sparkle:edSignature="Ft0lY272QODT1ClAo1Ts6Cbk511iGltB8FY7yATdME2iBmRkivu2eAVZf2cA81bKYk8We1PzdilKfY+VAw5KAg=="/>
-        </item>
-        <item>
-            <title>0.5.23</title>
-            <pubDate>Tue, 22 Dec 2026 20:44:20 -0700</pubDate>
-            <link>https://github.com/rarecreaturesllc/yappy</link>
-            <sparkle:version>39</sparkle:version>
-            <sparkle:shortVersionString>0.5.23</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="plain-text"><![CDATA[Submit on Return now gives the original text field a moment to regain focus after dictation. This helps when ChatGPT inserts your words but briefly loses focus before Return. Yappy never retries a Return that may already have been sent.
-]]></description>
-            <enclosure url="https://github.com/rarecreaturesllc/yappy/releases/download/v0.5.23/yappy-0.5.23.zip" length="4864926" type="application/octet-stream" sparkle:edSignature="ZGzpx+OWqpkOLd+xRVJSmswXTe+bkKE/klxq1oNFwmlSXurpVtdtQyatG6PjcxPiXDKIzjhNSQlKnylAYn//BA=="/>
         </item>
     </channel>
 </rss>
