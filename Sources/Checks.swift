@@ -124,6 +124,9 @@ extension App {
         session: session, history: sample, navigation: navigation, updates: nil, dictionary: dictionary)
       save(dashboard.environment(\.colorScheme, .dark), ".build/\(page.rawValue)-conflict.png")
     }
+    let chosen = UserDefaults.standard.object(forKey: Session.suggestions)
+    defer { UserDefaults.standard.set(chosen, forKey: Session.suggestions) }
+    UserDefaults.standard.set(true, forKey: Session.suggestions)
     let edited = Session(dictionary: dictionary)
     edited.phase = .listening
     edited.receivePreview("Open the project on git hub.")
