@@ -69,6 +69,8 @@ struct DictationDraft {
   @Published var preview = ""
   private var draft = DictationDraft()
   private let dictionary: PersonalDictionary
+  // Off unless chosen: editing a draft shouldn't offer to save a rule.
+  static let suggestions = "suggestCorrections"
   private var correctionBase: (prefix: String, speech: String)?
   @Published private(set) var correction: Correction?
   @Published private(set) var correctionMessage: String?
@@ -533,7 +535,8 @@ struct DictationDraft {
     }
     correctionMessage = nil
     correction = nil
-    if let base = correctionBase, let prefix = draft.prefix, prefix.hasPrefix(base.prefix) {
+    if UserDefaults.standard.bool(forKey: Self.suggestions),
+      let base = correctionBase, let prefix = draft.prefix, prefix.hasPrefix(base.prefix) {
       correction = Correction(from: base.speech, to: String(prefix.dropFirst(base.prefix.count)))
     }
     if cut, let current {

@@ -167,7 +167,7 @@ struct ShortcutPicker: View {
   }
 }
 
-private struct Setting: View {
+struct Setting: View {
   @Environment(\.colorScheme) private var scheme
   let title: String
   let symbol: String

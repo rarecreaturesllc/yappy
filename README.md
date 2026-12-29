@@ -33,7 +33,7 @@ Start typing as soon as the recorder opens, even before you speak. The original 
 
 Open **Dictionary → Add rule** (⌘N). Enter the versions you hear on separate lines, such as “git hub” and “get hub”, then enter “GitHub” under **Replace with**. Press ⌘F to search either side of a rule. Click a rule to edit or delete it.
 
-You can also correct a short word or phrase in the live recorder. Check the suggested change and click **Remember** to save it immediately, even if you later discard the recording. Ignoring the suggestion keeps the edit just for that draft. With **Hide live text** on, add rules from Dictionary instead.
+Turn on **Dictionary → Suggest rules as I correct words** to save corrections from the live recorder (off by default). Correct a short word or phrase there, check the suggested change and click **Remember** to save it immediately, even if you later discard the recording. Ignoring the suggestion keeps the edit just for that draft. With **Hide live text** on, add rules from Dictionary instead.
 
 Rules match whole words and phrases regardless of capitalization. The longest match wins, and replacements run once on recognized speech. Typed edits, earlier History entries and insertion retries stay as written. Rules are stored separately on this Mac and survive clearing or turning off History.
 

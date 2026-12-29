@@ -4,6 +4,7 @@ struct DictionaryPage: View {
   @Environment(\.colorScheme) private var scheme
   @ObservedObject var dictionary: PersonalDictionary
   @State private var query = ""
+  @AppStorage(Session.suggestions) private var suggest = false
   @FocusState private var searching: Bool
   private struct Edit: Identifiable {
     let id = UUID()
@@ -27,6 +28,8 @@ struct DictionaryPage: View {
       }
       Text("Replace words and phrases in new dictations. Rules stay on this Mac, even with History off.")
         .foregroundStyle(scheme.detail).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+      Setting("Suggest rules as I correct words", symbol: "sparkles", $suggest)
+        .help("Show a Remember button when you edit a word in the recorder.")
       if let problem = dictionary.problem {
         Text(problem).foregroundStyle(scheme.critical).lineLimit(4).help(problem).fixedSize(horizontal: false, vertical: true)
       }
@@ -37,7 +40,7 @@ struct DictionaryPage: View {
           Image(systemName: "book.closed").font(.system(size: 32)).foregroundStyle(scheme.highlight)
           Text("Give names the right spelling")
             .font(.system(size: 17, weight: .bold, design: .rounded))
-          Text("Add a rule to turn “git hub” into “GitHub”, or remember a correction while dictating.")
+          Text("Add a rule to turn “git hub” into “GitHub”.")
             .foregroundStyle(scheme.detail).multilineTextAlignment(.center)
             .lineSpacing(3).frame(maxWidth: 265)
           Spacer()

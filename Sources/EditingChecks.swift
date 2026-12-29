@@ -135,6 +135,15 @@ extension App {
     defer { try? FileManager.default.removeItem(at: directory) }
     let dictionary = PersonalDictionary(directory: directory)
     let recorder = Session(dictionary: dictionary)
+    let chosen = UserDefaults.standard.object(forKey: Session.suggestions)
+    defer { UserDefaults.standard.set(chosen, forKey: Session.suggestions) }
+    UserDefaults.standard.set(false, forKey: Session.suggestions)
+    recorder.phase = .listening
+    recorder.receivePreview("Call kay lee.")
+    recorder.editPreview("Call Kayleigh.")
+    precondition(recorder.correction == nil, "Suggestions are off unless turned on")
+    recorder.cancel()
+    UserDefaults.standard.set(true, forKey: Session.suggestions)
     recorder.phase = .listening
     recorder.editPreview("I typed kay lee.")
     precondition(recorder.correction == nil)
